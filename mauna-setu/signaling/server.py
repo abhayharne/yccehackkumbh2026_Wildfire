@@ -75,7 +75,7 @@ async def signal(ws):
     if not isinstance(join, dict) or join.get("type") != "join":
         return
     name, role = join.get("room"), join.get("role")
-    token, code = join.get("token"), join.get("code")
+    token, code = join.get("token"), join.get("code", "")
     entry = rooms.get(name) if isinstance(name, str) else None
     if (not entry or role not in ("patient", "doctor")
             or role not in entry["credentials"]
@@ -147,7 +147,7 @@ def issue(origin, lifetime=3600):
     invitations = {}
     for role in ("patient", "doctor"):
         token = secrets.token_urlsafe(32)
-        code = secrets.token_hex(8)
+        code = secrets.token_hex(8) if role == "doctor" else ""
         entry["credentials"][role] = digest(token, code)
         invitations[role] = (f"{origin}/{role}?room={name}#{token}", code)
     return invitations
@@ -166,7 +166,7 @@ async def main(args):
     async with serve(signal, host, args.port, process_request=page, origins=[origin],
                      ssl=tls, max_size=65536, compression=None):
         for role, (url, code) in issue(origin).items():
-            print(role, url, "Separate verification code", code, flush=True)
+            print(role, url, f"Doctor verification code {code}" if code else "", flush=True)
         while rooms:
             await asyncio.sleep(1)
 

@@ -24,11 +24,20 @@ class Security(unittest.IsolatedAsyncioTestCase):
     async def join(self, role, **changes):
         url, code = self.invites[role]
         parts = urlsplit(url)
-        packet = dict(type="join", room=parts.query[5:], role=role, token=parts.fragment, code=code)
+        packet = dict(type="join", room=parts.query[5:], role=role, token=parts.fragment)
+        if code:
+            packet["code"] = code
         ws = await connect(self.url, origin=self.origin)
         self.addAsyncCleanup(ws.close)
         await ws.send(json.dumps(packet | changes))
         return ws, json.loads(await asyncio.wait_for(ws.recv(), 2))["type"]
+
+    async def test_doctor_requires_code(self):
+        self.assertEqual(self.invites["patient"][1], "")
+        for code in ("", None, "wrong"):
+            self.assertEqual((await self.join("doctor", code=code))[1], "error")
+        self.assertEqual((await self.join("doctor"))[1], "waiting")
+        self.assertEqual((await self.join("patient"))[1], "ready")
 
     async def test_origin(self):
         with self.assertRaises(InvalidStatus):

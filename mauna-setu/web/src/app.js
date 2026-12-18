@@ -9,6 +9,9 @@ import {fromWire} from './gloss.js';
 
 const $ = id => document.getElementById(id);
 const role = location.pathname === '/doctor' ? 'doctor' : 'patient';
+$('doctorCode').hidden = role !== 'doctor';
+if (role === 'patient') $('security').textContent = 'Use your private link and tap Join call. No code needed.';
+else $('join').lastChild.textContent = 'Verify and join';
 const tracker = setupTracking(role, packet=>{
   // The send time is stamped as late as possible so the doctor can measure transport delay.
   if (packet.timing) packet.timing.sentAt = now();
@@ -117,7 +120,7 @@ function status(value) {
   $('headline').textContent = value === 'Ready' ? 'Ready to connect?' :
     value.includes('Waiting') ? 'Waiting for the ' + other : value;
   $('hint').textContent = value === 'Ready' ? 'Join to turn on your camera and microphone.' :
-    value.includes('Waiting') ? 'Keep this tab open while they join the same room.' :
+    value.includes('Waiting') ? 'Waiting for the other participant. The video will start automatically.' :
     value === 'Connected' ? 'The remote video is starting.' : 'Setting up your call…';
 }
 
@@ -259,8 +262,8 @@ $('cam').onclick = () => {
 $('leave').onclick = () => leave();
 window.addEventListener('pagehide', () => leave());
 $('join').onclick = async () => {
-  const code = $('code').value.trim();
-  if (!/^[a-f0-9]{16}$/.test(code)) {
+  const code = role === 'doctor' ? $('code').value.trim().toLowerCase() : undefined;
+  if (role === 'doctor' && !/^[a-f0-9]{16}$/.test(code)) {
     $('error').textContent = 'Enter the 16-character verification code.';
     return;
   }
