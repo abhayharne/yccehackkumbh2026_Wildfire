@@ -1,5 +1,16 @@
-MAUNA Setu | Local speech benchmark for Windows with an NVIDIA GPU
+MAUNA Setu | Continuous local captions on Windows with an NVIDIA GPU
 
+Already running the old benchmark?
+Stop it with Ctrl+C and run these PowerShell commands on the same laptop.
+
+   Set-Location "$HOME\mauna-gpu-test\MAUNA-GPU"
+   git pull --ff-only origin gpu-setup
+   .\Start.cmd
+
+The original installation and model are reused. Reload http://127.0.0.1:8765/
+after Ready appears. Continue at step 4.
+
+First installation
 1. Use Windows x64 and Python 3.12 x64 with the Python launcher.
    https://www.python.org/downloads/release/python-31210/
    Plug in the laptop. Close GPU training jobs for the baseline.
@@ -16,29 +27,36 @@ MAUNA Setu | Local speech benchmark for Windows with an NVIDIA GPU
    libraries and downloads Systran/faster-whisper-medium from Hugging Face.
    Allow about 2.3 GB of downloads and several GB of free disk space.
    Run Start.cmd from the same folder on later launches to reuse the files.
-3. Wait for Ready. Look for "on cuda" and "inference_ms" in the terminal.
-   The first run warms up the model. The median is from three more runs of
-   a synthetic English greeting generated using eSpeak NG.
+3. Wait for Ready. The model warms up once with a synthetic greeting.
 4. Open http://127.0.0.1:8765/ in Chrome or Edge on this laptop.
-   Allow microphone access. Choose Hindi or Hinglish, click Start recording,
-   say "Kya aapko chest mein pain hai?" and click Stop and translate.
-   Check that the caption asks about chest pain. Try several different phrases.
-   Try "Aaj raat yeh dawa mat lena" and check the negative survives.
-   Switch to English and try "Do you have a fever?" Check fever vs femur.
-5. Share the terminal's warm median and the page's Stop to reply times for
-   the test phrases, along with any wording errors. Use fictional speech.
-   Ctrl+C in the terminal stops the server.
+   Choose Hindi or Hinglish for translation to English, or choose English
+   for transcription. Click Start listening once and allow the microphone.
+   Speak naturally. Brief pauses finish captions automatically. Keep the
+   tab open. Stop listening turns off the mic and finishes pending captions.
+   Clear captions removes the text and discards the current partial phrase.
 
-What this measures
-- inference_ms includes speech feature extraction and model decoding.
-- server_ms also includes audio decoding. Stop to reply includes finalizing
-  the recording, local HTTP, and server processing. Recording time is excluded.
-- This is one completed phrase per request. It is separate from the call,
-  sign recognition and the avatar. It does not measure live call latency.
-- Only this laptop can connect. No intentional recording or transcript storage.
-  Leave this server on loopback. It has no authentication for network access.
-- This prototype can miss words or change medical meaning. Do not use it
-  for patient care or automatically feed its output to a signing avatar.
+How continuous captioning works
+- The microphone stays open until stopped. A browser worklet captures mono
+  16 kHz audio. The page keeps a brief lead-in and sends short audio segments
+  to the local server. A 420 ms quiet period normally ends a phrase.
+- While speaking, the browser requests an optional draft about every 1.6 s
+  if inference is free. Drafts can change. Only completed segments enter
+  the on-screen history. Long uninterrupted speech splits after at most
+  9 seconds. A split can cut a word or change context. Check the wording.
+- The built-in Silero speech detector filters noise before Whisper runs.
+  A loud room can delay segmentation and very quiet speech can be missed.
+  At most four completed phrases wait behind an active request. If the queue
+  fills, listening stops with a warning. Repeat the missed phrase.
+- Last voice to reply estimates the time from the last loud frame to the
+  caption response including the pause, queue and local processing. Server
+  time includes speech detection and inference. Neither measures call latency.
+- This standalone page has no call or avatar connection. Audio stays local.
+  Up to 12 captions stay in memory. No audio or transcripts are written to disk.
+  Keep the server on loopback. Use fictional speech only. This prototype
+  can miss words or change medical meaning and is unsuitable for patient care.
+- Ctrl+C in PowerShell stops the server. To run the optional three-run
+  benchmark with the synthetic English sample, start the server with
+  .\.venv\Scripts\python.exe server.py --benchmark
 
 Troubleshooting
 - If DLL loading fails, check the x64 Microsoft Visual C++ runtime:

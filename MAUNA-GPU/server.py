@@ -1,11 +1,12 @@
-"""One-user, loopback-only MAUNA speech benchmark."""
+"""Local MAUNA speech captions and startup benchmark."""
 import argparse
 import ctypes
 import io
 import json
 import os
 from pathlib import Path
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Lock
 from statistics import median
 import sys
 from time import perf_counter
@@ -58,19 +59,32 @@ def load(args):
                         cpu_threads=4, local_files_only=True)
 
 
-def recognize(model, data, language):
+def recognize(model, data, language, *, pcm=False, draft=False):
     from faster_whisper import decode_audio
     import numpy as np
 
     start = perf_counter()
-    audio = decode_audio(io.BytesIO(data))
+    if pcm:
+        # Browser worklet sends mono, signed 16-bit little-endian samples.
+        if len(data) % 2 or not 8000 <= len(data) <= 320000:
+            raise ValueError("Invalid 16 kHz audio length")
+        audio = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768
+    else:
+        audio = decode_audio(io.BytesIO(data))
     seconds = len(audio) / 16000
     if not 0.25 <= seconds <= 10 or np.max(np.abs(audio)) < 0.005:
-        raise ValueError("Speak one short phrase clearly, up to 8 seconds.")
+        raise ValueError("No usable speech in this audio segment.")
     decode_done = perf_counter()
+    if pcm:
+        # The browser detects energy. Reject non-speech such as fans or keyboard
+        # noise with the bundled Silero model before sending anything to Whisper.
+        from faster_whisper.vad import get_speech_timestamps
+        if not get_speech_timestamps(audio, threshold=0.35, min_speech_duration_ms=100):
+            return dict(text="", audio_s=round(seconds, 2), inference_ms=0,
+                        server_ms=round((perf_counter() - start) * 1000))
     segments, _ = model.transcribe(audio, language=language,
                                    task="translate" if language == "hi" else "transcribe",
-                                   temperature=0, beam_size=3, without_timestamps=True,
+                                   temperature=0, beam_size=1 if draft else 3, without_timestamps=True,
                                    condition_on_previous_text=False)
     text = "".join(s.text for s in segments).strip()
     end = perf_counter()
@@ -87,23 +101,27 @@ class Handler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(10)
 
-    def reply(self, code, value):
+    def reply(self, code, value, mime="text/html; charset=utf-8"):
         html = isinstance(value, bytes)
         body = value if html else json.dumps(value).encode()
         self.send_response(code)
-        self.send_header("Content-Type", "text/html; charset=utf-8" if html else "application/json")
+        self.send_header("Content-Type", mime if html else "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy",
                          "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; "
-                         "script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+                         "script-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.headers.get("Host") != f"{HOST}:{PORT}" or self.path != "/":
+        if self.headers.get("Host") != f"{HOST}:{PORT}":
             return self.reply(404, {})
-        self.reply(200, (ROOT / "index.html").read_bytes())
+        if self.path in ("/live.mjs", "/phrases.mjs", "/capture.mjs"):
+            return self.reply(200, (ROOT / self.path[1:]).read_bytes(), "text/javascript")
+        if self.path == "/":
+            return self.reply(200, (ROOT / "index.html").read_bytes())
+        self.reply(404, {})
 
     def do_POST(self):
         if (self.headers.get("Host") != f"{HOST}:{PORT}" or
@@ -116,7 +134,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(413, {"error": "Invalid clip size."})
         data = self.rfile.read(int(length))
         try:
-            result = recognize(self.server.model, data, self.path[1:])
+            pcm = self.headers.get_content_type() == "audio/x-mauna-pcm"
+            with self.server.inference:
+                result = recognize(self.server.model, data, self.path[1:], pcm=pcm,
+                                   draft=pcm and self.headers.get("X-Mauna-Draft") == "1")
         except (ValueError, EOFError, IndexError):
             return self.reply(400, {"error": "No usable audio. Try another phrase."})
         except Exception as exc:
@@ -127,6 +148,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--benchmark", action="store_true", help="time three extra runs before listening")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
     parser.add_argument("--model", default="medium", help="medium, small or a local model directory")
     args = parser.parse_args()
@@ -136,12 +158,14 @@ def main():
     data = (ROOT / "sample.wav").read_bytes()
     print('Warming up with synthetic speech. Expected "Hello, can you hear me clearly?"')
     recognize(model, data, "en")
-    results = [recognize(model, data, "en") for _ in range(3)]
-    print("Sample caption:", results[-1]["text"] or "(empty)")
-    print("Warm median over 3 runs on", results[-1]["audio_s"], "seconds of English")
-    for key in ("inference_ms", "server_ms"):
-        print(key, median(r[key] for r in results))
-    with HTTPServer((HOST, PORT), Handler) as server:
+    if args.benchmark:
+        results = [recognize(model, data, "en") for _ in range(3)]
+        print("Sample caption:", results[-1]["text"] or "(empty)")
+        print("Warm median over 3 runs on", results[-1]["audio_s"], "seconds of English")
+        for key in ("inference_ms", "server_ms"):
+            print(key, median(r[key] for r in results))
+    with ThreadingHTTPServer((HOST, PORT), Handler) as server:
+        server.inference = Lock()
         server.model = model
         print(f"Ready. Open {URL}/ in Chrome or Edge on this computer. Ctrl+C to stop.")
         try:
