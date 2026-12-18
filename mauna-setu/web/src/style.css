@@ -121,3 +121,51 @@ a{width:100%;margin:0}
 
 #painLocation:not([hidden]){display:flex;align-items:center;gap:10px}
 #painLocation svg{width:48px;height:78px}
+
+/* ---- Steps 8-10: captions, signing avatar, doctor voice, latency ---- */
+.dock{--cap-size:40px;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:14px 22px;background:#000;color:#fff;min-height:calc(var(--cap-size)*2.5 + 28px)}
+#liveCaption{display:flex;flex-direction:column;justify-content:flex-end;height:calc(var(--cap-size)*2.5);overflow:hidden;font-size:var(--cap-size);line-height:1.25;font-weight:700;overflow-wrap:anywhere}
+.dock[data-theme=yellow] #liveCaption{color:#ffe14a}
+.dock[data-theme=white] #liveCaption{color:#fff}
+.dock[data-empty=true] #liveCaption{display:none}
+.dock[data-empty=false] .dockHint{display:none}
+.dockHint{color:#d5e2e3;font-size:18px;text-align:center}
+body.attention::after{content:"";position:fixed;inset:0;border:12px solid #ffe14a;pointer-events:none;z-index:99;animation:alert 1s ease-out forwards}
+@keyframes alert{from{opacity:1}to{opacity:0}}
+@media (prefers-reduced-motion:reduce){body.attention::after{animation:none}}
+
+.ret,.lat{margin-top:18px;background:white;border:1px solid var(--line);border-radius:18px;padding:16px}
+.ret{display:flex;gap:24px;align-items:flex-start}
+.avatarBox{flex:0 0 min(38%,420px)}
+#avatar{display:block;width:100%;aspect-ratio:1;background:#142f35;border-radius:12px}
+.retBody{flex:1;min-width:0}
+.ret h2,.lat h2{font-size:20px}
+.ret h3{font-size:15px;margin:14px 0 6px;color:#385658}
+.muted{color:#506869;font-size:14px}
+.retTools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+.retTools button,#typedForm button{padding:0 16px;min-height:40px;font-size:15px}
+.retTools select{font:inherit;padding:8px;border-radius:8px;border:1px solid #638e84}
+.check{display:flex;align-items:center;gap:6px;font-size:14px;color:#385658}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;min-height:36px}
+.chip{padding:5px 12px;border-radius:20px;font-weight:700;font-size:15px;background:#e6f4f2;color:#104c45;border:2px solid transparent}
+.chip.on{background:#ffe14a;color:#000;border-color:#000}
+.chip.sep{background:none;color:#7b9396;padding:5px 2px}
+.chip.mark{background:#fff4dc;color:#60430a}
+.chip.unknown{background:#fff;border:2px dashed #8d6a1a;color:#60430a;font-weight:600}
+#captionLog{margin:0;padding-left:22px;max-height:210px;overflow:auto}
+#captionLog li{padding:3px 0;font-size:16px}
+#captionLog li.live{font-weight:700}
+.heard{font-weight:650;color:#104c45;margin:8px 0}
+.warn:not(:empty){color:#7a4b00;background:#fff4dc;padding:8px 12px;border-radius:10px}
+#typedForm{padding:8px 0;border:0}
+.bubble small{display:block;margin-top:4px;font-size:12px;color:#426164}
+
+.lat{overflow-x:auto}
+.latHead{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.latHead button{margin-left:auto;min-height:38px;padding:0 14px;font-size:14px}
+.lat table{width:100%;border-collapse:collapse;margin:10px 0;font-size:15px}
+.lat th,.lat td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+.lat tr.sub td:first-child{padding-left:26px;color:#506869}
+.lat tr[data-state=pass] td:last-child{color:#0b6a43;font-weight:700}
+.lat tr[data-state=fail] td:last-child{color:#a3251f;font-weight:700}
+@media(max-width:850px){.ret{flex-direction:column}.avatarBox{flex:none;width:100%;max-width:360px}}

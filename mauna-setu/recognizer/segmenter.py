@@ -32,10 +32,14 @@ class Classifier:
         return self.ranked(rows)[0]
 
 
+REST_MS = 600     # both hands must stay low this long before a phrase is complete
+
+
 class Segmenter:
     def __init__(self, classify, threshold=.55):
         self.classify = classify
         self.threshold = threshold
+        self.rest_ms = REST_MS
         self.reset()
 
     def reset(self):
@@ -104,8 +108,10 @@ class Segmenter:
                 self.rest = timestamp
                 self.finish()
                 self.pre = []
-            if timestamp-self.rest>=600 and self.words:
+            if timestamp-self.rest>=REST_MS and self.words:
                 phrase = self.words
+                # How long the hands had been down. Latency is counted from when they dropped.
+                self.rest_ms = timestamp-self.rest
                 self.reset()
                 return phrase
             return None

@@ -32,6 +32,10 @@
         </div>
         <button hidden id="resume">Play incoming call</button>
       </div>
+      <div id="captionDock" class="dock" data-empty="true" data-theme="yellow" hidden>
+        <p id="liveCaption" role="status" aria-live="polite" aria-atomic="true"></p>
+        <p class="dockHint">The doctor's words appear here as they speak.</p>
+      </div>
       <div class="bar">
         <button id="join"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></svg>Join call</button>
         <div id="controls" hidden>
@@ -59,6 +63,47 @@
       <form id="composer"><input disabled id="text" maxlength="1000" autocomplete="off" aria-label="Message" placeholder="Type a message…"><button id="send" disabled aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l19 9-19 9 3-9zM6 12h15"/></svg></button></form>
     </section>
   </div>
+  <section id="patientReturn" class="ret" aria-label="What the doctor said" hidden>
+    <div class="avatarBox"><canvas id="avatar" width="480" height="480" aria-label="Signing avatar"></canvas></div>
+    <div class="retBody">
+      <h2>Doctor's words in signs</h2>
+      <p id="avatarNote" class="muted"></p>
+      <div id="signChips" class="chips" aria-label="Signs in order"></div>
+      <div class="retTools">
+        <button id="replay">Replay signs</button>
+        <label>Speed <select id="avatarSpeed">
+          <option value="0.75">Slow</option><option value="1">Normal</option><option value="1.25" selected>Fast</option>
+        </select></label>
+      </div>
+      <div class="retTools" role="group" aria-label="Caption settings">
+        <span>Caption size</span>
+        <button id="capSmaller" aria-label="Smaller captions">A−</button>
+        <button id="capLarger" aria-label="Larger captions">A+</button>
+        <label>Colours <select id="capTheme"><option value="yellow">Yellow on black</option><option value="white">White on black</option></select></label>
+        <label class="check"><input type="checkbox" id="flashAlert" checked> Flash the screen when the doctor starts speaking</label>
+      </div>
+      <h3>Recent captions</h3>
+      <ol id="captionLog" aria-label="Recent captions"></ol>
+    </div>
+  </section>
+  <section id="doctorVoice" class="ret" aria-label="Speak to the patient" hidden>
+    <div class="retBody">
+      <h2>Speak to the patient</h2>
+      <p id="voiceHelp" class="muted"></p>
+      <div class="retTools">
+        <button id="talk" disabled aria-pressed="false">Start speaking</button>
+        <label class="check"><input type="checkbox" id="readAloud" checked> Read the patient's confirmed sentences aloud</label>
+      </div>
+      <strong id="voiceState" role="status"></strong>
+      <form id="typedForm">
+        <input id="typed" disabled maxlength="300" autocomplete="off" aria-label="Type a message for the patient" placeholder="Or type what the patient should see…">
+        <button id="typedSend" disabled>Show to patient</button>
+      </form>
+      <p id="heard" class="heard"></p>
+      <div id="doctorChips" class="chips" aria-label="Signs the patient will see"></div>
+      <p id="noSign" class="warn" role="status"></p>
+    </div>
+  </section>
   <section class="motion" aria-label="Movement tracking">
     <canvas id="skeleton" width="640" height="360" aria-label="Live movement skeleton"></canvas>
     <div class="motionBody">
@@ -102,6 +147,14 @@
       </div>
       <p id="reviewStatus" role="status"></p>
     </div>
+  </section>
+  <section class="lat" id="latency" aria-label="Latency">
+    <div class="latHead"><h2>Latency</h2><small id="clockInfo"></small><button id="latCsv">Download CSV</button></div>
+    <table>
+      <thead><tr><th>Measure</th><th>Target</th><th>Samples</th><th>Median</th><th>95th percentile</th><th>Status</th></tr></thead>
+      <tbody id="latRows"></tbody>
+    </table>
+    <p class="muted">Both screens show both directions. Practice examples are never counted. Sign → doctor leaves out the time the patient spends reviewing, which is listed separately.</p>
   </section>
   <footer><div class="channels">Data channels <span id="msg">Chat</span><span id="kp">Keypoints</span><span id="ping">Ping</span></div><div>Demo only · Use fictional details</div></footer>
 </main>

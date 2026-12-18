@@ -1,5 +1,5 @@
 // One patient initiates every negotiation. The doctor only answers.
-export function call({room, role, stream, status, remote, message, approved, channels, fail}) {
+export function call({room, role, stream, status, remote, message, structured, ping, channels, fail}) {
   const socket = new WebSocket('ws://' + location.host + '/signal');
   let pc, videoSender, paused = false, ended = false;
   const links = {};
@@ -11,14 +11,14 @@ export function call({room, role, stream, status, remote, message, approved, cha
     links[label] = channel;
     if (label === 'kp') channel.binaryType = 'arraybuffer';
     if (label === 'msg') channel.binaryType = 'arraybuffer';
+    if (label === 'ping') channel.onmessage = e => {
+      if (channel === links.ping && typeof e.data === 'string' && e.data.length <= 512) ping(e.data);
+    };
     if (label === 'msg') channel.onmessage = e => {
       if (channel !== links.msg) return;
-      if (e.data instanceof ArrayBuffer && role==='doctor' && e.data.byteLength<=2048) {
-        try {
-          const packet=JSON.parse(new TextDecoder().decode(e.data));
-          if (packet.type==='approved' && typeof packet.text==='string' && packet.text.length<=500)
-            approved(packet);
-        } catch { /* Ignore invalid structured messages. */ }
+      // Structured packets arrive as bytes and are validated by protocol.js. Text is plain chat.
+      if (e.data instanceof ArrayBuffer) {
+        if (e.data.byteLength <= 4096) structured(e.data);
         return;
       }
       if (typeof e.data === 'string' && e.data.length <= 1000) message(e.data);
@@ -117,6 +117,11 @@ export function call({room, role, stream, status, remote, message, approved, cha
     send(text) {
       if (links.msg?.readyState !== 'open' || links.msg.bufferedAmount > 65536) return false;
       links.msg.send(text);
+      return true;
+    },
+    sendPing(text) {
+      if (links.ping?.readyState !== 'open') return false;
+      links.ping.send(text);
       return true;
     },
     close() {

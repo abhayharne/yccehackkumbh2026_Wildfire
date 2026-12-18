@@ -28,8 +28,14 @@ class Review:
     def __init__(self):
         self.pending = None
         self.armed = None
+        self.timing = None
+        self.phrase = None
 
-    def start(self,words,cues=(),touch=None,practice=False):
+    def start(self,words,cues=(),touch=None,practice=False,timing=None):
+        # timing = dict(frameAt, restMs) from the live segmenter. Labelled practice examples never carry it,
+        # so they cannot contribute to latency statistics.
+        self.timing = None if practice else timing
+        self.phrase = secrets.token_hex(4)
         self.meaning = None
         self.words = [dict(w) for w in words]
         self.cues = sorted(set(cues).intersection({'NEG','QUESTION','NOD'}))
@@ -73,6 +79,7 @@ class Review:
         self.pending = dict(type='draft',id=secrets.token_hex(8),words=[dict(w) for w in self.words],
                             score=score,high=sensitive,cues=self.cues,action=action,reason=reason,
                             meanings=[] if unresolved else clarification,
+                            phrase=self.phrase,timing=self.timing,
                             text=polish(text,score),location=location,practice=self.practice,
                             gestureAllowed=bool(text and greeting and not self.practice))
         return self.pending

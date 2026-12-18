@@ -16,3 +16,6 @@ models/
 *.onnx.part
 *.pdparams
 .venv-ml/
+
+# Derived from volunteers' recordings. Share only with their consent.
+web/src/avatar/clips.json

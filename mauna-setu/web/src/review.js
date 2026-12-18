@@ -5,6 +5,8 @@ export function setupReview(role,share) {
   const patient=role==='patient';
   const practice=patient && new URLSearchParams(location.search).get('practice')==='1';
   let peer, socket, pending, requested, demoSocket, timer;
+  // Latency bookkeeping for the phrase being reviewed. Corrections keep the original phrase timing.
+  let phrase = null, recognizerMs = null, firstShown = 0;
   $('practice').hidden=!practice;
   $('reviewSettings').hidden=!patient || practice;
   if (practice) {
@@ -34,8 +36,26 @@ export function setupReview(role,share) {
     socket.send(JSON.stringify({type,id:pending.id,...fields}));
   }
 
+  function track(packet) {
+    if (packet.phrase===phrase) return;
+    phrase=packet.phrase;
+    firstShown=performance.now();
+    const t=packet.timing;
+    // Time from the hands dropping to this draft appearing: the rest rule plus processing.
+    const ms=t && Number.isFinite(t.frameAt) && Number.isFinite(t.restMs) ? t.restMs+firstShown-t.frameAt : NaN;
+    recognizerMs=ms>=0 && ms<60000 ? ms : null;
+  }
+
+  function outgoing(packet) {
+    const words=pending.words.map(w=>({gloss:w.gloss,score:Math.round(w.score*100),picked:!!w.picked}));
+    const timing=!packet.practice && recognizerMs!==null ?
+      {recognizerMs,reviewMs:Math.max(0,performance.now()-firstShown)} : undefined;
+    return {...packet,words,timing};
+  }
+
   function draw(packet,source) {
     clear();
+    track(packet);
     pending=packet;
     socket=source;
     $('sample').disabled=true;
@@ -89,10 +109,12 @@ export function setupReview(role,share) {
     if (!pending || source!==socket || packet.id!==pending.id) return;
     if (packet.type==='approved' && (requested===packet.id || $('arm').disabled && pending.gestureAllowed)) {
       const matches=packet.text===pending.text && packet.location===pending.location && packet.practice===pending.practice;
-      const ok=matches && peer?.readyState==='open' && share(packet);
+      const ok=matches && peer?.readyState==='open' && share(outgoing(packet));
+      phrase=null;
       clear();
       $('reviewStatus').textContent=ok?'Sent to the doctor.':'Not sent. Check the call and sign again.';
     } else if (packet.type==='cleared') {
+      phrase=null;
       clear();
       $('reviewStatus').textContent='Discarded. Sign again when ready.';
     } else if (packet.type==='armed') {
@@ -131,6 +153,7 @@ export function setupReview(role,share) {
     const previous=demoSocket;
     demoSocket=null;
     previous?.close();
+    phrase=null;
     clear();
     $('autoHello').checked=false;
     $('cueState').textContent=$('reviewStatus').textContent='';

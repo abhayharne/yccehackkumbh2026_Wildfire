@@ -98,7 +98,7 @@ async def receive(ws, classifier=None, practice=False):
                 words = [word(label,score,options) for label,score,options in phrase]
                 # Competing locations require clarification. Do not select the nearest by accident.
                 touch = next(iter(locations)) if len(locations)==1 else 'AMBIGUOUS' if locations else None
-                draft = review.start(words,signals,touch)
+                draft = review.start(words,signals,touch,timing=dict(frameAt=timestamp,restMs=segmenter.rest_ms))
                 print('Local review:',len(words),'signs,',draft['action'],flush=True)
                 await send(draft)
                 signals.clear()

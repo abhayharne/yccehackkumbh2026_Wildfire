@@ -1,5 +1,9 @@
 # MAUNA Setu | HackKumbh MED-04
 
+## Steps 8, 9 and 10 | Return path, accessibility and latency
+
+See [ROUND_5.md](ROUND_5.md). The doctor's speech (or typed text) reaches the patient as high-contrast captions, an alert flash, an ordered list of signs and a skeleton avatar that replays recorded signs. The patient's confirmed sentences reach the doctor with their signs and confidence and are read aloud. Both screens show a live latency table with CSV export. The avatar needs recorded signs and `python -m training.build_avatar_clips`. Latency has been measured only on one computer with the recogniser bypassed.
+
 ## Steps 6 and 7 | Movement cues and sentence review
 
 Run python run.py --practice from this folder for a labelled local demonstration with sample inputs. See [ROUND_4.md](ROUND_4.md) for the patient and doctor links, judge questions, safety rules and test commands. Run python -m recognizer.practice for a camera-free text preview. Real ISL inference still needs a trained checkpoint.

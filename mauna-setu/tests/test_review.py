@@ -210,3 +210,37 @@ class TestSafety(unittest.TestCase):
                     if message['type']=='approved':
                         break
                 self.assertEqual(message['text'],draft['text'])
+
+
+class TestDraftTiming(unittest.TestCase):
+    """Step 10: live drafts carry when the hands dropped. Practice drafts never do."""
+
+    def test_live_draft_carries_timing_and_a_phrase_id(self):
+        timing = dict(frameAt=12345.5,restMs=612.0)
+        draft = Review().start([word('HEAD',.95),word('PAIN',.95)],timing=timing)
+        self.assertEqual(draft['timing'],timing)
+        self.assertEqual(len(draft['phrase']),8)
+        json.dumps(draft,allow_nan=False)
+
+    def test_corrections_keep_the_original_phrase_timing(self):
+        review = Review()
+        first = review.start([word('UNKNOWN',.42,[('HEAD',.42),('CHEST',.33)]),word('PAIN',.95)],
+                             timing=dict(frameAt=1000.0,restMs=600.0))
+        again = review.handle(dict(type='choose',id=first['id'],word=0,option=1))
+        self.assertNotEqual(again['id'],first['id'])
+        self.assertEqual((again['phrase'],again['timing']),(first['phrase'],first['timing']))
+        later = review.start([word('HELLO',.95)],timing=dict(frameAt=9000.0,restMs=601.0))
+        self.assertNotEqual(later['phrase'],first['phrase'])
+
+    def test_practice_examples_cannot_feed_latency_statistics(self):
+        draft = Review().start([word('HEAD',.9),word('PAIN',.9)],practice=True,
+                               timing=dict(frameAt=1.0,restMs=600.0))
+        self.assertIsNone(draft['timing'])
+        self.assertIsNone(sample(Review(),'headache')['timing'])
+
+    def test_segmenter_reports_how_long_the_hands_were_down(self):
+        from recognizer.segmenter import REST_MS,Segmenter
+        segmenter = Segmenter(lambda rows:('X',1.))
+        self.assertEqual(segmenter.rest_ms,REST_MS)
+        self.assertEqual(REST_MS,600)
+

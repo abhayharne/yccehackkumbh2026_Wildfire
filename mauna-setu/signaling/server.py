@@ -28,7 +28,8 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 PAGES = {"/": "index.html", "/patient": "index.html", "/doctor": "index.html",
          "/src/app.js": "src/app.js", "/src/webrtc.js": "src/webrtc.js",
          "/src/style.css": "src/style.css"}
-for item in ('review.js','holistic.js','tracking.js','skeleton.js','layout.json'):
+for item in ('review.js','holistic.js','tracking.js','skeleton.js','layout.json','gloss.js','protocol.js',
+             'latency.js','captions.js','avatar.js','voice.js','chips.js','avatar/clips.json'):
     PAGES['/src/' + item] = 'src/' + item
 for item in ('vision_bundle.mjs','holistic_landmarker.task','wasm/vision_wasm_internal.js',
              'wasm/vision_wasm_internal.wasm','wasm/vision_wasm_nosimd_internal.js',
@@ -47,6 +48,10 @@ def page(connection, request):
         return connection.respond(HTTPStatus.NOT_FOUND, "Unknown page")
     file = WEB / PAGES[path]
     if not file.is_file():
+        if path.endswith("/clips.json"):
+            # Not an error: the avatar falls back to a text-only gloss sequence until clips are built.
+            return Response(204, "No Content", Headers({"Content-Length": "0", "Cache-Control": "no-store",
+                                                        "Connection": "close"}), b"")
         return connection.respond(HTTPStatus.NOT_FOUND, "Run python setup_tracking.py")
     body = file.read_bytes()
     headers = Headers({"Content-Type": TYPES[file.suffix] + "; charset=utf-8",

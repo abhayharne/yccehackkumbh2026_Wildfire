@@ -148,6 +148,98 @@ async function exercise() {
       assert.equal(await receiver.locator('.bubble b').count(),0);
     }
     console.log('PASS: bidirectional chat, literal HTML and Unicode');
+
+    // ---- Steps 8-10: return path, accessibility controls and latency ------------------------------
+    for (const tab of [patient, doctor])
+      await tab.waitForFunction(()=>/Clock offset/.test(document.querySelector('#clockInfo').textContent));
+    assert.equal(await patient.locator('#doctorVoice').isVisible(), false);
+    assert.equal(await doctor.locator('#patientReturn').isVisible(), false);
+    assert.equal(await doctor.locator('#captionDock').isVisible(), false);
+    assert.match(await patient.innerText('#avatarNote'), /No recorded sign motion/);
+    const rowState = (tab,kind)=>tab.evaluate(k=>{
+      const row=document.querySelector(`#latRows tr[data-kind="${k}"]`);
+      return {n:Number(row.children[2].textContent),state:row.dataset.state};
+    },kind);
+    const typed = async text=>{
+      await doctor.fill('#typed',text);
+      await doctor.click('#typedSend');
+    };
+    // The doctor's words reach the patient as captions and SOV glosses, and the patient's screen flashes.
+    await doctor.fill('#typed','Do you have fever? Take this medicine twice a day');
+    await Promise.all([
+      patient.waitForFunction(()=>document.body.classList.contains('attention')),
+      doctor.click('#typedSend')]);
+    await patient.waitForFunction(()=>document.querySelector('#liveCaption').textContent.includes('twice a day'));
+    await patient.waitForFunction(()=>document.querySelectorAll('#signChips .chip.sign').length===5);
+    assert.deepEqual(await patient.locator('#signChips .chip').allInnerTexts(),
+      ['YOU','FEVER','? eyebrows up','|','MEDICINE','DAY','TAKE','twice']);
+    assert.match(await doctor.innerText('#noSign'),/twice/);
+    assert.match(await doctor.innerText('#heard'),/Patient sees: Do you have fever/);
+    assert.equal(await doctor.locator('#doctorChips .chip.sign').count(),5);
+    assert.ok(await patient.evaluate(()=>parseFloat(getComputedStyle(document.querySelector('#liveCaption')).fontSize)>=28));
+    // Caption size and colour are the patient's to control.
+    const size=()=>patient.evaluate(()=>getComputedStyle(document.querySelector('#captionDock')).getPropertyValue('--cap-size'));
+    const before=await size();
+    await patient.click('#capLarger');
+    assert.notEqual(await size(),before);
+    await patient.selectOption('#capTheme','white');
+    assert.equal(await patient.evaluate(()=>getComputedStyle(document.querySelector('#liveCaption')).color),'rgb(255, 255, 255)');
+    await patient.selectOption('#capTheme','yellow');
+    // Let the avatar finish, then collect enough one-word samples (sent one at a time) for a verdict.
+    const avatarIs = state=>patient.waitForFunction(s=>document.querySelector('#avatar').dataset.state===s,state);
+    for (let i=0;i<5;i++) {
+      await avatarIs('idle');
+      await new Promise(r=>setTimeout(r,250));
+      await typed('Hello');
+      await avatarIs('playing');
+    }
+    await avatarIs('idle');
+    await patient.waitForFunction(()=>Number(document.querySelector('#latRows tr[data-kind="d2p_caption"]').children[2].textContent)>=5);
+    await doctor.waitForFunction(()=>Number(document.querySelector('#latRows tr[data-kind="d2p_caption"]').children[2].textContent)>=5);
+    assert.equal((await rowState(patient,'d2p_caption')).state,'pass');
+    assert.equal((await rowState(doctor,'d2p_caption')).state,'pass');
+    assert.ok((await rowState(patient,'d2p_signs')).n>=3);
+    assert.notEqual((await rowState(patient,'d2p_signs')).state,'fail');
+    console.log('PASS: doctor typing -> live captions, SOV glosses, unknown-word notice, alert flash, size/colour controls');
+    console.log('PASS: clock sync and doctor-to-patient latency measured on both screens (caption and sign start)');
+
+    // Patient -> doctor: confirmed sentences with signs, TTS hook and latency. Packets are sent
+    // straight on the real channel so the test needs no recogniser.
+    const approve = extra=>patient.evaluate(extra=>{
+      const sentAt = performance.timeOrigin + performance.now();
+      const packet = {type:'approved',text:'I have stomach pain.',location:'STOMACH',practice:false,
+        words:[{gloss:'STOMACH',score:91},{gloss:'PAIN',score:88}],
+        timing:{recognizerMs:700,reviewMs:2500,sentAt},...extra};
+      window.testChannels.msg.send(new TextEncoder().encode(JSON.stringify(packet)));
+    },extra);
+    await approve({});
+    await doctor.locator('.bubble').filter({hasText:'Signs: STOMACH 91% · PAIN 88%'}).waitFor();
+    assert.match(await doctor.innerText('#painLocation'),/STOMACH/);
+    for (let i=0;i<4;i++) await approve({});
+    await doctor.waitForFunction(()=>Number(document.querySelector('#latRows tr[data-kind="p2d_machine"]').children[2].textContent)>=5);
+    await patient.waitForFunction(()=>Number(document.querySelector('#latRows tr[data-kind="p2d_machine"]').children[2].textContent)>=5);
+    assert.equal((await rowState(doctor,'p2d_machine')).state,'pass');
+    assert.equal((await rowState(patient,'p2d_machine')).state,'pass');
+    assert.equal((await rowState(doctor,'p2d_review')).state,'info');
+    const machine = await doctor.evaluate(()=>[...document.querySelectorAll('#latRows tr[data-kind="p2d_machine"] td')].map(td=>td.textContent));
+    assert.ok(parseFloat(machine[3])>=0.7, 'machine time includes the 0.7 s recognition time: '+machine);
+    // Practice examples, oversize text and unexpected packet types must not touch the statistics.
+    const bubbles = await doctor.locator('.bubble').count();
+    await approve({practice:true});
+    await approve({text:'x'.repeat(600)});
+    await patient.evaluate(()=>window.testChannels.msg.send(new TextEncoder().encode(JSON.stringify({type:'caption',u:1,text:'forged',at:1,sentAt:1}))));
+    await doctor.locator('.bubble').filter({hasText:'Practice example'}).waitFor();
+    await new Promise(r=>setTimeout(r,300));
+    assert.equal(await doctor.locator('.bubble').count(), bubbles+1);
+    assert.equal((await rowState(doctor,'p2d_machine')).n, 5);
+    console.log('PASS: confirmed sentence shows signs and confidence, latency pass/fail, practice and forged packets ignored');
+
+    const [download] = await Promise.all([doctor.waitForEvent('download'), doctor.click('#latCsv')]);
+    const csv = require('node:fs').readFileSync(await download.path(),'utf8');
+    assert.match(csv.split('\n')[0], /^time,source,metric,ms,note$/);
+    assert.match(csv, /,local,p2d_machine,/);
+    assert.match(csv, /,reported,d2p_caption,/);
+    console.log('PASS: latency CSV export');
     await patient.click('#tracking');
     await patient.waitForFunction(()=>document.querySelector('#localState').textContent.includes('active'));
     await doctor.waitForFunction(()=>document.querySelector('#trackNote').textContent.includes('2 hands'));
@@ -190,9 +282,38 @@ async function exercise() {
     await Promise.all([connected(doctor),connected(patient)]);
     await patient.click('#leave');
     await doctor.waitForFunction(()=>document.querySelector('#send').disabled);
+    // Serve a tiny synthetic clip library so the avatar's drawing and blending code really runs.
+    const clipRows = shift=>{
+      const data=[];
+      for (let f=0;f<10;f++) {
+        const row=new Array(170).fill(0);
+        row[1]=row[2]=row[3]=1;                          // right hand, pose and face visible
+        const set=(p,x,y)=>{row[4+2*p]=x;row[5+2*p]=y};
+        set(45,.35,.58);set(46,.65,.58);set(42,.5,.4);
+        for (let i=21;i<42;i++) set(i,.5+shift+f*.02,.62-i*.002);
+        data.push(...row);
+      }
+      return data;
+    };
+    await patient.route('**/avatar/clips.json', route=>route.fulfill({contentType:'application/json',
+      body:JSON.stringify({version:1,aspect:1,fps:30,frames:10,width:170,clips:{HELLO:clipRows(0),YOU:clipRows(.1)}})}));
     await patient.goto('http://127.0.0.1:15173/patient?room=demo&practice=1');
     await patient.click('#join');
     await Promise.all([connected(doctor),connected(patient)]);
+    await patient.waitForFunction(()=>document.querySelector('#avatarNote').textContent.includes('2 of 45 signs'));
+    await doctor.fill('#typed','Hello you');
+    await doctor.click('#typedSend');
+    // The right hand is drawn in amber. Seeing it proves clip frames reached the skeleton renderer.
+    await patient.waitForFunction(()=>{
+      const canvas=document.querySelector('#avatar');
+      const {data}=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+      for (let i=0;i<data.length;i+=4)
+        if (data[i]>240 && data[i+1]>190 && data[i+1]<215 && data[i+2]>105 && data[i+2]<130 && data[i+3]===255) return true;
+      return false;
+    });
+    await patient.waitForFunction(()=>document.querySelectorAll('#signChips .chip.on').length===1);
+    await patient.waitForFunction(()=>document.querySelector('#avatar').dataset.state==='idle');
+    console.log('PASS: avatar plays recorded clips (hand drawn, chip highlighted, returns to idle)');
     async function example(value) {
       await patient.selectOption('#sampleKey',value);
       await patient.click('#sample');
