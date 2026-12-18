@@ -78,7 +78,7 @@ if (avatar) {
   $('replay').onclick = () => avatar.replay();
   $('avatarSpeed').onchange = e => avatar.setRate(Number(e.target.value));
 }
-const voice = role === 'doctor' ? setupVoice({send: packet => session?.send(encode(packet)) ?? false}) : null;
+const voice = role === 'doctor' ? setupVoice({getStream: () => stream, send: packet => session?.send(encode(packet)) ?? false}) : null;
 
 function onPacket(data) {
   const packet = parse(role, data);
@@ -115,7 +115,13 @@ function doctorReceives(packet) {
 }
 
 function status(value) {
-  if (value.includes('left')) clearChat();
+  if (value.includes('left')) {
+    clearChat();
+    captions?.reset();
+    avatar?.stop();
+    voice?.cancelSpeech();
+    voice?.reset();
+  }
   $('status').textContent = value;
   document.body.dataset.state = value;
   $('headline').textContent = value === 'Ready' ? 'Ready to connect?' :
@@ -233,7 +239,10 @@ function toggle(kind, button) {
     (track.enabled ? 'Mute' : 'Unmute') : (track.enabled ? 'Stop video' : 'Start video');
 }
 
-$('mic').onclick = () => toggle('audio', $('mic'));
+$('mic').onclick = () => {
+  toggle('audio', $('mic'));
+  voice?.setMuted(!stream.getAudioTracks()[0].enabled);
+};
 let paused=false;
 function pauseLabel() {
   $('pauseVideo').textContent=paused?'Resume video sharing':'Skeleton only';

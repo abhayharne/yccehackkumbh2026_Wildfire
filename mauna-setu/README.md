@@ -34,6 +34,8 @@ See [ROUND_6.md](ROUND_6.md) and [STAGE_RUNBOOK.md](STAGE_RUNBOOK.md). `python -
 
 ## Steps 8, 9 and 10 | Return path, accessibility and latency
 
+For local Hindi/Hinglish or English captions, run `.\Start.cmd --call` from the repository's `MAUNA-GPU` folder on the doctor laptop. Use the [launcher instructions](../MAUNA-GPU/README.txt) for one or two laptops.
+
 See [ROUND_5.md](ROUND_5.md). The doctor's speech (or typed text) reaches the patient as high-contrast captions, an alert flash, an ordered list of signs and a skeleton avatar that replays recorded signs. The patient's confirmed sentences reach the doctor with their signs and confidence and are read aloud. Both screens show a live latency table with CSV export. The avatar needs recorded signs and `python -m training.build_avatar_clips`. Latency has been measured only on one computer with the recogniser bypassed.
 
 ## Steps 6 and 7 | Movement cues and sentence review

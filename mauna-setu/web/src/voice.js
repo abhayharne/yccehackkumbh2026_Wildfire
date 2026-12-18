@@ -1,7 +1,8 @@
 // Doctor side (Steps 8-9): live speech -> captions + ISL gloss for the patient, a typed fallback,
 // and text-to-speech for the patient's confirmed sentences.
-// Chrome's Web Speech API sends microphone audio to Google's speech service. Use fictional content
-// in demos, or switch to a local Faster-Whisper receiver for private use.
+// Local Whisper uses the call's microphone. Online browser speech requires
+// explicit selection and is never an automatic fallback.
+import {callSpeech} from './speech-client.mjs';
 import {gloss, toWire} from './gloss.js';
 import {renderChips} from './chips.js';
 import {now} from './latency.js';
@@ -10,7 +11,9 @@ const $ = id => document.getElementById(id);
 const ECHO_TAIL_MS = 800;     // ignore the microphone briefly after our own speech ends
 const TYPED_BASE = 500000000;
 
-export function setupVoice({send}) {
+export function setupVoice({send, getStream, localEngine = callSpeech}) {
+  const mode = $('speechMode');
+  let local = null, muted = false, finishing = false, listening = '';
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null, wanted = false, ready = false, counter = 0, typedCount = 0;
   let ids = new Map(), speaking = false, muteUntil = 0, restarts = [], problem = '';
@@ -27,19 +30,75 @@ export function setupVoice({send}) {
     // correction, a negative or a condition. Only commit a final transcript.
     const sent = send({type: 'caption', u: st.u, text: st.text, final, typed: st.typed, at: st.at, sentAt: now()});
     if (!sent) return fail('Could not send the caption. Check the call connection.');
-    if (!final) return;
+    if (!final) {
+      $('heard').textContent = 'Draft · ' + st.text;
+      return;
+    }
     st.signsSent = st.text;
     const result = gloss(st.text);
+    if (st.captionOnly) result.fallback = 'Incomplete or split phrase. Check the full caption.';
     $('heard').textContent = 'Patient sees: ' + st.text;
     renderChips($('doctorChips'), result.fallback ? [] : result.sentences);
     const missing = result.unknown.length ? ' Unmatched words include ' + result.unknown.join(', ') + '.' : '';
     $('noSign').textContent = result.fallback ? 'Caption only. ' + result.fallback + missing : '';
-    send({type: 'signs', u: st.u, text: st.text, ...toWire(result), at: st.at, sentAt: now()});
+    if (!send({type: 'signs', u: st.u, text: st.text, ...toWire(result), at: st.at, sentAt: now()})) {
+      fail('Caption sent. Sign playback could not be sent.');
+    }
   }
 
   function utterance(index) {
     if (!ids.has(index)) ids.set(index, {u: ++counter, text: '', at: 0, signsSent: '', typed: false});
     return ids.get(index);
+  }
+
+  function discardDrafts() {
+    if (!ready) return;
+    for (const st of ids.values()) {
+      if (st.text && !st.signsSent) {
+        publish({...st, text: 'Caption incomplete. Please repeat.', at: now(), captionOnly: true}, true);
+      }
+    }
+  }
+
+  async function openLocal() {
+    listening = 'Connecting to local Whisper…';
+    sync();
+    let engine;
+    try {
+      engine = local = localEngine({
+        stream: getStream(), language: mode.value,
+        blocked: () => speaking || Date.now() < muteUntil,
+        onResult(item, result) {
+          if (engine !== local || !ready || muted) return;
+          const final = item.reason !== 'draft';
+          const text = result.text.trim();
+          if (!text && (!final || !ids.has(item.id))) return;
+          const st = utterance(item.id);
+          st.at = item.at;
+          st.text = text || 'Caption incomplete. Please repeat.';
+          st.captionOnly = item.captionOnly || !text;
+          publish(st, final);
+          if (final) ids.delete(item.id);
+          if (!finishing) {
+            listening = 'Local Whisper listening · ' + result.server_ms + ' ms server time';
+            sync();
+          }
+        },
+        onError(error) {
+          if (engine !== local) return;
+          stop();
+          fail('Local captions stopped. ' + error.message + ' Type instead or restart captions.');
+        },
+      });
+      await engine.start();
+      if (local !== engine || finishing) return;
+      listening = 'Local Whisper listening';
+      sync();
+    } catch {
+      if (engine && engine !== local) return;
+      stop();
+      fail('Local Whisper unavailable. Run Start.cmd --call on this laptop or type instead.');
+    }
   }
 
   function open() {
@@ -49,7 +108,7 @@ export function setupVoice({send}) {
     rec.interimResults = true;
     ids = new Map();
     rec.onresult = e => {
-      if (rec !== recognition || speaking || Date.now() < muteUntil) return;
+      if (rec !== recognition || !wanted || muted || speaking || Date.now() < muteUntil) return;
       const t = now();
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const text = e.results[i][0].transcript.trim();
@@ -61,7 +120,7 @@ export function setupVoice({send}) {
     };
     rec.onerror = e => {
       if (rec !== recognition || e.error === 'no-speech' || e.error === 'aborted') return;
-      wanted = false;
+      stop();
       fail(e.error === 'not-allowed' || e.error === 'service-not-allowed' ?
         'Microphone or speech service blocked. Allow the microphone, or type instead.' :
         e.error === 'network' ? 'Speech service unreachable. Chrome needs internet for live captions. Type instead.' :
@@ -71,7 +130,7 @@ export function setupVoice({send}) {
       if (rec !== recognition) return;
       // Chrome ends continuous sessions after silence. Restart unless that is looping.
       restarts = restarts.filter(t => Date.now() - t < 5000);
-      if (wanted && restarts.length < 5) { restarts.push(Date.now()); setTimeout(() => wanted && open(), 250); }
+      if (wanted && restarts.length < 5) { restarts.push(Date.now()); setTimeout(() => wanted && recognition === rec && open(), 250); }
       else if (wanted) { wanted = false; fail('Speech recognition keeps stopping. Type instead.'); }
       sync();
     };
@@ -79,26 +138,49 @@ export function setupVoice({send}) {
   }
 
   function sync() {
-    $('talk').textContent = wanted ? 'Stop speaking' : 'Start speaking';
+    const online = mode.value === 'browser';
+    mode.disabled = wanted;
+    $('talk').disabled = !ready || muted || finishing || (online && !Recognition);
+    $('talk').textContent = finishing ? 'Finishing…' : wanted ? 'Stop captions' : 'Start captions';
     $('talk').setAttribute('aria-pressed', String(wanted));
-    $('voiceState').textContent = problem || (wanted ? 'Listening…' : 'Microphone captions off');
+    $('voiceState').textContent = problem || (muted ? 'Microphone muted' :
+      wanted ? listening : 'Captions off');
+    $('voiceHelp').textContent = online ?
+      'Online speech may send microphone audio to your browser provider.' :
+      'Whisper processes speech on this laptop. The patient receives English captions. Only supported final wording triggers sign playback.';
   }
 
   function stop() {
-    wanted = false;
+    wanted = finishing = false;
     const rec = recognition;
     recognition = null;
     try { rec?.abort(); } catch { /* already stopped */ }
-    ids = new Map();
+    local?.cancel();
+    local = null;
+    discardDrafts();
+    ids.clear();
     sync();
   }
 
-  $('talk').onclick = () => {
-    if (wanted) return stop();
-    if (!Recognition) return fail('This browser has no speech recognition. Use Chrome, or type instead.');
+  mode.onchange = () => { problem = ''; sync(); };
+  $('talk').onclick = async () => {
+    if (wanted) {
+      if (local) {
+        finishing = true;
+        listening = 'Finishing the last phrase…';
+        sync();
+        const engine = local;
+        await engine.finish();
+        if (engine !== local) return;
+      }
+      return stop();
+    }
+    if (!ready || muted) return;
     wanted = true;
     restarts = [];
     problem = '';
+    if (mode.value !== 'browser') return openLocal();
+    listening = 'Online browser speech listening';
     try { open(); sync(); } catch { stop(); fail('Could not start the microphone. Type instead.'); }
   };
 
@@ -112,11 +194,8 @@ export function setupVoice({send}) {
   };
 
   function applyReady() {
-    $('talk').disabled = !ready || !Recognition;
     $('typed').disabled = $('typedSend').disabled = !ready;
-    $('voiceHelp').textContent = !Recognition ? 'Speech recognition is not available here. Use Chrome, or type.' :
-      ready ? 'Captions appear live. Sign playback waits for final wording. Some messages use captions only.' :
-      'Available once the patient has joined.';
+    sync();
   }
   applyReady();
 
@@ -125,7 +204,13 @@ export function setupVoice({send}) {
       if (ready === value) return;
       ready = value;
       if (!ready) stop();
+      else muted = getStream?.()?.getAudioTracks()[0]?.enabled === false;
       applyReady();
+    },
+    setMuted(value) {
+      muted = value;
+      if (muted) stop();
+      sync();
     },
     stop,
     // Read a confirmed patient sentence aloud. The microphone is ignored meanwhile to avoid echo.
@@ -143,6 +228,7 @@ export function setupVoice({send}) {
     },
     cancelSpeech() { window.speechSynthesis?.cancel(); speaking = false; },
     reset() {
+      muted = getStream?.()?.getAudioTracks()[0]?.enabled === false;
       stop();
       $('heard').textContent = '';
       $('doctorChips').replaceChildren();

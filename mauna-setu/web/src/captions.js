@@ -56,7 +56,8 @@ export function setupCaptions({onPainted}) {
         log.prepend(item);
         while (log.children.length > 8) log.lastChild.remove();
       }
-      const text = packet.typed ? packet.text + '  (typed)' : packet.text;
+      const text = !packet.final ? 'Draft · ' + packet.text :
+        packet.typed ? packet.text + '  (typed)' : packet.text;
       live.textContent = text;
       item.textContent = text;
       dock.dataset.empty = text ? 'false' : 'true';

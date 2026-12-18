@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Phrases, CaptionQueue} from './phrases.mjs';
+import {Phrases, CaptionQueue} from '../mauna-setu/web/src/phrases.mjs';
 
 function fixture() {
   const events = [];

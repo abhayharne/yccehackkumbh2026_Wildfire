@@ -144,7 +144,7 @@ body.attention::after{content:"";position:fixed;inset:0;border:12px solid #ffe14
 .muted{color:#506869;font-size:14px}
 .retTools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
 .retTools button,#typedForm button{padding:0 16px;min-height:40px;font-size:15px}
-.retTools select{font:inherit;padding:8px;border-radius:8px;border:1px solid #638e84}
+.retTools select{max-width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid #638e84}
 .check{display:flex;align-items:center;gap:6px;font-size:14px;color:#385658}
 .chips{overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;min-height:36px}
 .chip{padding:5px 12px;border-radius:20px;font-weight:700;font-size:15px;background:#e6f4f2;color:#104c45;border:2px solid transparent}

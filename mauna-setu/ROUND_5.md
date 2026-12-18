@@ -8,19 +8,21 @@ Two laptops, one call. The doctor speaks or types. The patient sees large high-c
 
 ## Run it
 
+Keep the full checkout. On the Windows GPU laptop, run these commands from the repository root with Python 3.12 x64 installed.
+
 ```powershell
-Set-Location "C:\Users\SIDDHARTH\OneDrive\Desktop\HackKumbh\_push_tmp\mauna-setu"
-python run.py            # patient laptop (add --lan for two laptops, as in ROUND_2.md)
+Set-Location .\MAUNA-GPU
+.\Start.cmd --call
 ```
 
-Open the patient and doctor pages as before. Use **Chrome** on the doctor laptop: live speech captions use Chrome's Web Speech API.
+1. Open the [doctor](http://127.0.0.1:5173/doctor?room=demo) and [patient](http://127.0.0.1:5173/patient?room=demo) pages on that laptop. Join both. Use headphones.
+2. Under **Speak to the patient**, select **Local Whisper · Hindi / Hinglish** or **Local Whisper · English** and press **Start captions**. A short pause completes a phrase. Typing works independently.
+3. Check the patient's caption bar and sign panel. Unknown or unsafe wording uses the full caption. Real motion requires recordings and `python -m training.build_avatar_clips`.
+4. **Stop captions** keeps the call microphone active. Muting the call stops captioning. Unmute and start captions again to resume.
 
-1. On the doctor screen, scroll to **Speak to the patient**. Press **Start speaking** and talk, or type in the box and press **Show to patient**.
-2. On the patient screen, watch the caption bar under the video, the sign chips and the avatar.
-3. Scroll to **Latency**. The table fills as samples arrive. **Download CSV** saves them.
-4. To get sign motion, record the signs (ROUND_2.md), then run `python -m training.build_avatar_clips` and reload.
+For two laptops or patient-side recognition, see the [GPU launcher guide](../MAUNA-GPU/README.txt). The combined launcher starts the call page and speech service only.
 
-**Privacy.** Chrome sends the microphone audio of live speech recognition to Google's speech service. Use fictional content in demos. The typed box sends nothing outside the call.
+**Privacy.** Whisper processes the doctor's microphone locally. The call still sends normal audio, video and captions to the patient. Online browser speech may use a third-party service and requires explicit selection. Use fictional examples only.
 
 ## Step 8 | Patient and doctor screens
 
@@ -39,7 +41,7 @@ The doctor's microphone is ignored while a patient sentence is being read aloud,
 ## Step 9 | Doctor to patient
 
 ```
-Doctor speaks ─▶ Web Speech (interim words) ─▶ caption packet ──────────────▶ patient caption
+Doctor speaks ─▶ Whisper or Web Speech     ─▶ caption packet ──────────────▶ patient caption
                                   └▶ final transcript
                                        ─▶ English → gloss ─▶ signs packet ──▶ chips + avatar
 ```
@@ -62,7 +64,7 @@ The doctor-side dictionary contains 188 draft labels including the 45 labels in 
 
 The caption always carries the original transcript within the 500-character message limit. The doctor sees a warning for longer speech results. Type up to 300 characters at once. If any sentence contains an unknown word, a detected dose or medication instruction, or exceeds the playback limits, the whole message uses captions only. The patient sees the full wording, earlier playback stops and replay is disabled until a new playable message arrives. The doctor sees the reason. For a supported sentence with any missing motion clip, all its labels play as text.
 
-These rules are experimental. They can miss qualifiers, scope and recognition errors. A fluent ISL reviewer still needs to check the vocabulary, word order and facial cues. Use fictional examples only. The call's microphone path still uses English Web Speech. A separate Hindi/Hinglish speech benchmark does not feed this call yet.
+These rules are experimental. They can miss qualifiers, scope and recognition errors. A fluent ISL reviewer still needs to check the vocabulary, word order and facial cues. Use fictional examples only. The grammar engine expects English text. Local Whisper translates Hindi and Hinglish before the grammar step.
 
 ### When playback starts
 
@@ -101,15 +103,15 @@ The estimate assumes the two network legs take equal time. A one-way asymmetry o
 | Patient confirm → doctor screen | Patient browser sends | Doctor screen is about to paint | none |
 | **Sign → doctor text** | Hands drop | Doctor screen paints = recognition + transport | **< 1.5 s** |
 | Sign → doctor voice | Hands drop | Speech synthesis starts | < 1.5 s |
-| **Doctor speech → patient caption** | Doctor's browser first has the transcript text | Patient screen is about to paint | **< 1.2 s** |
-| **Doctor speech → sign playback starts** | Last transcript change before final confirmation | First avatar frame is about to paint | **< 1.2 s** |
+| **Doctor speech → patient caption** | Local Whisper estimates the last voiced frame. Browser speech starts at transcript receipt. | Patient screen is about to paint | **< 1.2 s** |
+| **Doctor speech → sign playback starts** | Same as captions for the final phrase | First avatar frame is about to paint | **< 1.2 s** |
 
 The verdict needs at least five samples and uses the 95th percentile, so one lucky sample cannot pass. The table shows both directions on both screens. Each laptop measures what it receives and reports the value to the other over the `ping` channel.
 
 **Honest boundaries.**
 
 - The mandatory patient confirmation is a human step that the target did not account for. We report the machine time against 1.5 s and the review time separately, so judges can see both.
-- Web Speech does not report when the doctor stopped speaking, only when text arrives. The captions measure starts at that moment, so the recogniser's own delay is not included. For a fully independent number, film both screens with a phone at slow motion.
+- Web Speech does not report when the doctor stopped speaking, only when text arrives. Browser speech samples therefore exclude recognition time. Local Whisper samples include the processing time after the most recent voiced frame, including the pause for a completed phrase. For a fully independent number, film both screens with a phone at slow motion.
 - A sentence that has to wait behind a sign already playing is not counted for sign-playback latency, because the wait says nothing about processing.
 - Practice examples never carry timing and are rejected by the protocol if they claim it. Forged or oversized packets are ignored.
 - A browser pauses animation frames in a hidden tab, which would inflate every "painted" time. A hidden tab records nothing. Keep each laptop's page visible while measuring. We found this by opening both pages in one window: the first caption read 0.91 s on loopback instead of a few milliseconds.
@@ -121,19 +123,19 @@ The verdict needs at least five samples and uses the 95th percentile, so one luc
 
 ## Judge questions
 
-**Why does the patient see the doctor's captions before the signs?** Interim captions arrive within a few hundred milliseconds. Playback waits for finalized wording to reduce the risk of signing an unfinished statement.
+**Why does the patient see the doctor's captions before the signs?** Local Whisper requests optional drafts about every 1.6 seconds when free. Playback waits for finalized wording to reduce the risk of signing an unfinished statement.
 
 **How do you know the two clocks agree?** We measure the offset with NTP-style probes and show it on screen with the round trip. Latency is not recorded until the first sample arrives.
 
 **Isn't confirmation too slow for 1.5 s?** The patient's confirmation is a deliberate safety step. We measure the machine time against the target and show the human time separately.
 
-**What if the doctor says something with no sign?** The word is listed to the doctor and shown as text to the patient. It is never skipped quietly.
+**What if the doctor says something with no sign?** An unknown word triggers a caption-only message. The doctor can rephrase it.
 
 **Is the avatar real ISL?** It replays recordings of real signers. Its readability to the Deaf community has not been evaluated, and we do not claim it.
 
-**Does captioning work offline?** No. Chrome's speech recognition needs internet. The typed box and the call itself work on a local network.
+**Does captioning work offline?** Local Whisper can work after package and model downloads. Online browser recognition may require internet.
 
-**Can the doctor's speech synthesis be mistaken for the doctor's voice?** No. The microphone is ignored while it plays and for 0.8 seconds afterwards.
+**Can the doctor's speech synthesis be mistaken for the doctor's voice?** The app ignores microphone frames while speech synthesis plays and for 0.8 seconds afterwards. Use headphones to reduce echo.
 
 ## Verification
 

@@ -91,7 +91,13 @@
       <h2>Speak to the patient</h2>
       <p id="voiceHelp" class="muted"></p>
       <div class="retTools">
-        <button id="talk" disabled aria-pressed="false">Start speaking</button>
+        <label for="speechMode">Speech input</label>
+        <select id="speechMode">
+          <option value="hi">Local Whisper · Hindi / Hinglish</option>
+          <option value="en">Local Whisper · English</option>
+          <option value="browser">Online browser speech · English</option>
+        </select>
+        <button id="talk" disabled aria-pressed="false">Start captions</button>
         <label class="check"><input type="checkbox" id="readAloud" checked> Read the patient's confirmed sentences aloud</label>
       </div>
       <strong id="voiceState" role="status"></strong>

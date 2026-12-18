@@ -9,14 +9,14 @@ if errorlevel 1 goto needpython
 python -m venv .venv
 if errorlevel 1 goto needpython
 :packages
-if exist ".venv\ready-v1" goto run
+if exist ".venv\ready-v2" goto run
 ".venv\Scripts\python.exe" -m pip install --only-binary=:all: -r requirements.txt
 if errorlevel 1 goto failed
 ".venv\Scripts\python.exe" -m pip check
 if errorlevel 1 goto failed
-echo ready>.venv\ready-v1
+echo ready>.venv\ready-v2
 :run
-".venv\Scripts\python.exe" -u server.py
+".venv\Scripts\python.exe" -u server.py %*
 if errorlevel 1 goto failed
 exit /b 0
 :needpython

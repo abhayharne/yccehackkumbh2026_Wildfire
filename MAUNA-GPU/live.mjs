@@ -1,3 +1,4 @@
+import {connectAudio, requestCaption} from './speech-client.mjs';
 import {CaptionQueue, Phrases} from './phrases.mjs';
 
 const get = id => document.getElementById(id);
@@ -41,17 +42,6 @@ function show(item, result) {
   if (history.children.length > 12) history.lastChild.remove();
 }
 
-async function request(item) {
-  const response = await fetch('/' + item.language, {
-    method: 'POST', body: item.pcm, signal: AbortSignal.timeout(20000),
-    headers: {'Content-Type': 'audio/x-mauna-pcm', 'X-Mauna': '1',
-              'X-Mauna-Draft': item.reason === 'draft' ? '1' : '0'},
-  });
-  const result = await response.json();
-  if (!response.ok) throw Error(result.error || 'Caption request failed.');
-  return result;
-}
-
 function release(s) {
   if (s.worklet) s.worklet.port.onmessage = null;
   s.stream?.getTracks().forEach(track => track.stop());
@@ -87,7 +77,7 @@ async function start() {
   record.disabled = mode.disabled = true;
   get('warning').textContent = '';
   status.textContent = 'Requesting microphone access';
-  s.queue = new CaptionQueue(request, show, error => {
+  s.queue = new CaptionQueue(requestCaption, show, error => {
     get('warning').textContent = 'A phrase could not be captioned. ' + error.message;
     if (!s.stopping) stop(s, get('warning').textContent);
   });
@@ -95,25 +85,17 @@ async function start() {
   try {
     s.context = new AudioContext({sampleRate: 16000});
     await s.context.resume();
-    await s.context.audioWorklet.addModule('/capture.mjs');
     s.stream = await navigator.mediaDevices.getUserMedia({
       audio: {channelCount: 1, noiseSuppression: true, echoCancellation: true, autoGainControl: true},
     });
     if (s.stopping) return release(s);
     s.stream.getAudioTracks()[0].onended = () => stop(s, 'Microphone disconnected.');
-    s.worklet = new AudioWorkletNode(s.context, 'mauna-capture', {
-      channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1],
-    });
-    s.worklet.onprocessorerror = () => stop(s, 'Audio capture failed. Restart listening.');
-    s.worklet.port.onmessage = ({data}) => {
-      try {
-        s.phrases.push(data);
-        const next = s.phrases.active ? 'Hearing speech' : s.queue.busy ? 'Listening · Processing' : 'Listening';
-        if (status.textContent !== next) status.textContent = next;
-      } catch (error) { stop(s, error.message); }
-    };
-    s.source = s.context.createMediaStreamSource(s.stream);
-    s.source.connect(s.worklet).connect(s.context.destination);
+    const capture = await connectAudio(s.context, s.stream, data => {
+      s.phrases.push(data);
+      const next = s.phrases.active ? 'Hearing speech' : s.queue.busy ? 'Listening · Processing' : 'Listening';
+      if (status.textContent !== next) status.textContent = next;
+    }, error => stop(s, error.message));
+    Object.assign(s, capture);
     status.textContent = 'Listening';
     status.dataset.live = 'true';
     record.className = 'live';

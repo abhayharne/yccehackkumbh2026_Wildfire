@@ -5,12 +5,48 @@ Stop it with Ctrl+C and run these PowerShell commands on the same laptop.
 
    Set-Location "$HOME\mauna-gpu-test\MAUNA-GPU"
    git pull --ff-only origin gpu-setup
-   .\Start.cmd
+   .\Start.cmd --call
 
-The original installation and model are reused. Reload http://127.0.0.1:8765/
-after Ready appears. Continue at step 4.
+The launcher reuses the existing model and installs the WebSocket dependency
+if needed. Keep both MAUNA-GPU and mauna-setu in this checkout.
 
-First installation
+One laptop demo
+1. Close any other servers using ports 5173 and 8765. Run the command above.
+2. After warm-up, open both links in Chrome or Edge on the GPU laptop.
+   http://127.0.0.1:5173/doctor?room=demo
+   http://127.0.0.1:5173/patient?room=demo
+3. Join both views. Allow the camera and microphone. Use headphones to
+   avoid feedback. The doctor can select local Hindi/Hinglish translation
+   or English transcription and click Start captions under Speak to the patient.
+4. Draft text can change. After a pause the patient gets the English caption.
+   The sign panel shows draft glosses for supported phrases. Long splits,
+   interrupted phrases and detected medication instructions use captions only.
+   Real motion requires recorded clips. This launcher starts signaling and
+   speech only. It does not start the patient's landmark recognition process.
+5. Stop captions releases the speech processor but leaves the call running.
+   Mute stops captions immediately. After unmuting, click Start captions again.
+   Leave releases the call microphone. Ctrl+C stops both servers.
+
+Two laptops on a trusted private network
+Use the gpu-setup branch on both machines. Pick the same room name.
+- Patient laptop, from mauna-setu with call dependencies installed
+    python run.py --lan
+  For a captions-only demo with no patient recognition service, use
+    python signaling/server.py --lan
+- Doctor GPU laptop, from MAUNA-GPU, replace PATIENT_IP with the address
+  printed by the patient server. Run this instead of the one-laptop command.
+    .\Start.cmd --call --connect PATIENT_IP:5173
+- Each person opens their own 127.0.0.1 link above. The relay forwards call
+  signaling. The doctor's microphone feeds local Whisper on port 8765.
+  Do not expose 8765 to the LAN. The call still shares normal WebRTC audio
+  and video. Captions travel over the message data channel. A room name does
+  not authenticate people. Use fictional speech only.
+- The online browser speech option may send audio to a third party.
+  A local Whisper error never switches to that option automatically.
+- If another doctor call server is already running on localhost port 5173,
+  use .\Start.cmd without --call to start just Whisper beside it.
+
+First installation and standalone mode
 1. Use Windows x64 and Python 3.12 x64 with the Python launcher.
    https://www.python.org/downloads/release/python-31210/
    Plug in the laptop. Close GPU training jobs for the baseline.
@@ -21,7 +57,7 @@ First installation
    .\mauna-gpu-test\MAUNA-GPU\Start.cmd
 
    If you downloaded the branch ZIP instead, extract it, open MAUNA-GPU
-   and double-click Start.cmd.
+   and double-click Start.cmd. For call mode, run .\Start.cmd --call in PowerShell.
 
    The launcher creates a private Python environment with CUDA 12 runtime
    libraries and downloads Systran/faster-whisper-medium from Hugging Face.

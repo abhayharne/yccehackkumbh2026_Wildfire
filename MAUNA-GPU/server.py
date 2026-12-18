@@ -1,17 +1,20 @@
 """Local MAUNA speech captions and startup benchmark."""
 import argparse
+import asyncio
 import ctypes
 import io
 import json
 import os
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Lock
+from threading import Lock, Thread
 from statistics import median
 import sys
 from time import perf_counter
 
 ROOT = Path(__file__).resolve().parent
+APP = ROOT.parent / "mauna-setu"
+CALL_ORIGINS = {"http://127.0.0.1:5173", "http://localhost:5173"}
 HOST = "127.0.0.1"
 PORT = 8765
 URL = f"http://{HOST}:{PORT}"
@@ -108,16 +111,39 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime if html else "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        origin = self.headers.get("Origin")
+        if origin in CALL_ORIGINS and self.path in ("/ready", "/hi", "/en"):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            if self.command == "OPTIONS":
+                self.send_header("Access-Control-Allow-Methods", "POST")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Mauna, X-Mauna-Draft")
+                self.send_header("Access-Control-Max-Age", "600")
         self.send_header("Content-Security-Policy",
                          "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; "
                          "script-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # The doctor can mute or leave while Whisper is running.
+
+    def do_OPTIONS(self):
+        if (self.headers.get("Host") != f"{HOST}:{PORT}" or
+                self.headers.get("Origin") not in CALL_ORIGINS or
+                self.headers.get("Access-Control-Request-Method") != "POST" or
+                self.path not in ("/hi", "/en")):
+            return self.reply(403, {})
+        self.reply(200, {})
 
     def do_GET(self):
         if self.headers.get("Host") != f"{HOST}:{PORT}":
             return self.reply(404, {})
-        if self.path in ("/live.mjs", "/phrases.mjs", "/capture.mjs"):
+        if self.path == "/ready":
+            return self.reply(200, {"ready": True})
+        if self.path in ("/phrases.mjs", "/capture.mjs", "/speech-client.mjs"):
+            return self.reply(200, (APP / "web" / "src" / self.path[1:]).read_bytes(), "text/javascript")
+        if self.path == "/live.mjs":
             return self.reply(200, (ROOT / self.path[1:]).read_bytes(), "text/javascript")
         if self.path == "/":
             return self.reply(200, (ROOT / "index.html").read_bytes())
@@ -125,7 +151,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (self.headers.get("Host") != f"{HOST}:{PORT}" or
-                self.headers.get("Origin") != URL or self.headers.get("X-Mauna") != "1"):
+                self.headers.get("Origin") not in {URL, *CALL_ORIGINS} or
+                self.headers.get("X-Mauna") != "1" or
+                (self.headers.get("Origin") != URL and self.headers.get_content_type() != "audio/x-mauna-pcm")):
             return self.reply(403, {})
         if self.path not in ("/hi", "/en"):
             return self.reply(404, {})
@@ -148,6 +176,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--call", action="store_true", help="also serve the video call on loopback")
+    parser.add_argument("--connect", metavar="HOST:PORT", help="join a patient laptop's signaling host")
     parser.add_argument("--benchmark", action="store_true", help="time three extra runs before listening")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
     parser.add_argument("--model", default="medium", help="medium, small or a local model directory")
@@ -167,6 +197,23 @@ def main():
     with ThreadingHTTPServer((HOST, PORT), Handler) as server:
         server.inference = Lock()
         server.model = model
+        if args.call or args.connect:
+            sys.path.insert(0, str(APP))
+            from signaling.server import main as serve_call
+            args.port, args.lan = 5173, False
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                print("Whisper ready. Use the doctor link below. Ctrl+C stops both services.")
+                asyncio.run(serve_call(args))
+            except KeyboardInterrupt:
+                pass
+            except OSError as exc:
+                parser.error(f"Cannot start the call on port 5173. Stop other call servers first. {exc}")
+            finally:
+                server.shutdown()
+                worker.join()
+            return
         print(f"Ready. Open {URL}/ in Chrome or Edge on this computer. Ctrl+C to stop.")
         try:
             server.serve_forever()

@@ -29,7 +29,7 @@ PAGES = {"/": "index.html", "/patient": "index.html", "/doctor": "index.html",
          "/src/app.js": "src/app.js", "/src/webrtc.js": "src/webrtc.js",
          "/src/style.css": "src/style.css"}
 for item in ('review.js','holistic.js','tracking.js','skeleton.js','layout.json','gloss.js','clinical-terms.js','protocol.js',
-             'latency.js','captions.js','avatar.js','voice.js','chips.js','avatar/clips.json'):
+             'latency.js','captions.js','avatar.js','voice.js','phrases.mjs','capture.mjs','speech-client.mjs','chips.js','avatar/clips.json'):
     PAGES['/src/' + item] = 'src/' + item
 for item in ('vision_bundle.mjs','holistic_landmarker.task','wasm/vision_wasm_internal.js',
              'wasm/vision_wasm_internal.wasm','wasm/vision_wasm_nosimd_internal.js',
@@ -57,7 +57,7 @@ def page(connection, request):
     headers = Headers({"Content-Type": TYPES[file.suffix] + ("" if file.suffix in (".wasm",".task") else "; charset=utf-8"),
                        "Content-Length": str(len(body)), "Cache-Control": "no-store",
                        "Connection": "close", "Referrer-Policy": "no-referrer",
-                       "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; connect-src 'self' ws://localhost:* ws://127.0.0.1:*; media-src 'self' blob:; frame-ancestors 'none'"})
+                       "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:8765 ws://localhost:* ws://127.0.0.1:*; media-src 'self' blob:; frame-ancestors 'none'"})
     return Response(200, "OK", headers, body)
 
 
