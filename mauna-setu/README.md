@@ -1,5 +1,9 @@
 # MAUNA Setu | HackKumbh MED-04
 
+## Steps 11 and 12 | Evaluation and stage readiness
+
+See [ROUND_6.md](ROUND_6.md) and [STAGE_RUNBOOK.md](STAGE_RUNBOOK.md). `python -m training.evaluate --all` rebuilds [EVAL_REPORT.md](EVAL_REPORT.md) from the recordings, model and latency files that exist, and says plainly what it could not compute. The committed report has no figures yet because there are no real ISL recordings or trained model. `python preflight.py --role patient|doctor` checks a laptop before the demo and `python -m training.drill` draws unseen phrases for rehearsal. Plan B (CTC) was not built.
+
 ## Steps 8, 9 and 10 | Return path, accessibility and latency
 
 See [ROUND_5.md](ROUND_5.md). The doctor's speech (or typed text) reaches the patient as high-contrast captions, an alert flash, an ordered list of signs and a skeleton avatar that replays recorded signs. The patient's confirmed sentences reach the doctor with their signs and confidence and are read aloud. Both screens show a live latency table with CSV export. The avatar needs recorded signs and `python -m training.build_avatar_clips`. Latency has been measured only on one computer with the recogniser bypassed.

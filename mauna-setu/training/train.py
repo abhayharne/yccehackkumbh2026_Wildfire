@@ -61,7 +61,8 @@ def predict(net,inputs,batch_size):
                                for i in range(0,len(inputs),batch_size)])
 
 
-def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=False):
+def fit(train_set,validation,epochs=20,batch_size=32,seed=42,featurize=normalize,augmentation=True,log=print):
+    """Train SignNet. featurize and augmentation can be switched off for the ablation study."""
     labels = sorted({y for _,y in train_set})
     if len(labels)<2 or not validation:
         raise ValueError('Need at least two training labels and independent validation clips')
@@ -69,14 +70,13 @@ def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=
         raise ValueError('Training and validation must cover the same labels. Check capture progress.')
     import paddle
     from recognizer.model import SignNet
-    from training.export_onnx import export, field
     paddle.seed(seed)
     rng = np.random.default_rng(seed)
     ids = {name:i for i,name in enumerate(labels)}
     net = SignNet(len(labels))
     opt = paddle.optimizer.AdamW(learning_rate=.001,parameters=net.parameters(),
                                   grad_clip=paddle.nn.ClipGradByGlobalNorm(2.0))
-    vx = np.stack([normalize(a) for a,_ in validation])
+    vx = np.stack([featurize(a) for a,_ in validation])
     vy = np.array([ids[y] for _,y in validation])
     best, best_loss, weights = -1, float("inf"), None
     losses = []
@@ -86,7 +86,7 @@ def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=
         epoch_loss = 0.
         for start in range(0,len(order),batch_size):
             batch = [train_set[i] for i in order[start:start+batch_size]]
-            x = np.stack([normalize(augment(a,rng)) for a,_ in batch])
+            x = np.stack([featurize(augment(a,rng) if augmentation else a) for a,_ in batch])
             y = np.asarray([ids[label] for _,label in batch],dtype=np.int64)
             logits = net(paddle.to_tensor(x))
             loss = paddle.nn.functional.cross_entropy(logits,paddle.to_tensor(y))
@@ -102,23 +102,31 @@ def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=
         val_loss = float(np.mean(np.log(np.exp(centered).sum(axis=1))-centered[np.arange(len(vy)),vy]))
         score = float(np.mean(predicted==vy))
         losses.append(epoch_loss/len(order))
-        print(f'Epoch {epoch+1}: loss {losses[-1]:.4f}, validation top-1 {score:.3f}',flush=True)
+        log(f'Epoch {epoch+1}: loss {losses[-1]:.4f}, validation top-1 {score:.3f}',flush=True)
         if score>best or (score==best and val_loss<best_loss):
             best,best_loss = score,val_loss
             weights = {k:v.clone() for k,v in net.state_dict().items()}
     net.set_state_dict(weights)
-    sample = np.concatenate([vx[:4],rng.normal(size=(2,FRAMES,FEATURES)).astype(np.float32)])
+    return dict(net=net,labels=labels,best=best,losses=losses,vx=vx,rng=rng)
+
+
+def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=False,provenance=None):
+    from training.export_onnx import export, field
+    result = fit(train_set,validation,epochs,batch_size,seed)
+    net,labels,best,vx = result['net'],result['labels'],result['best'],result['vx']
+    sample = np.concatenate([vx[:4],result['rng'].normal(size=(2,FRAMES,FEATURES)).astype(np.float32)])
     model = export(net,len(labels),sample)
     metadata = dict(version=1,labels=labels,synthetic=synthetic,
                     training_counts=dict(Counter(y for _,y in train_set)),
-                    validation_clips=len(vy),validation_top1=best)
+                    validation_clips=len(vx),validation_top1=best,
+                    provenance=provenance or {})
     model += field(14,field(1,'mauna')+field(2,json.dumps(metadata)))
     output.parent.mkdir(parents=True,exist_ok=True)
     tmp = output.with_suffix('.onnx.part')
     tmp.write_bytes(model)
     os.replace(tmp,output)
     print('Checked ONNX output against training graph. Saved',output)
-    return losses
+    return result['losses']
 
 
 def main():
@@ -137,7 +145,9 @@ def main():
     if args.include!='none' and not (DATA/'include/keypoints'/args.include/'train').exists():
         parser.error('Extract INCLUDE first or select --include none for clinical only.')
     sets = load(DATA,args.include)
-    train(sets['train'],sets['val'],args.output,args.epochs,args.batch_size)
+    # The split definition is stored in the model so the evaluation can prove the test signer was held out.
+    train(sets['train'],sets['val'],args.output,args.epochs,args.batch_size,
+          provenance=dict(splits=SPLITS,include=args.include,epochs=args.epochs))
 
 
 if __name__=='__main__':

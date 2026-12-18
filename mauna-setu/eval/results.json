@@ -1,0 +1,26 @@
+{
+ "generated": "2026-12-18 07:53 UTC",
+ "commit": "a5e2e44",
+ "data": {
+  "clinical_clips_by_signer": {},
+  "include_clips": {
+   "train": 0,
+   "val": 0,
+   "test": 0
+  },
+  "phrase_takes_by_signer": {}
+ },
+ "model": null,
+ "synthetic": false,
+ "isolated_clinical": null,
+ "isolated_include": null,
+ "continuous": null,
+ "stitched": null,
+ "ablation": null,
+ "latency": null,
+ "reasons": {
+  "model": "No model at models/signs.onnx. Train one with python -m training.train.",
+  "ablation": "Needs clips in the train, validation and test splits."
+ },
+ "skipped": []
+}

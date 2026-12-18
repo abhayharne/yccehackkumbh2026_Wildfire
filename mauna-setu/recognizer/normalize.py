@@ -68,10 +68,14 @@ def augment(rows, rng):
     return a
 
 
-def canonical(rows):
-    """Return flags and shoulder-relative positions. Undefined frames are masked."""
+def canonical(rows, center=True):
+    """Return flags and shoulder-relative positions. Undefined frames are masked.
+
+    center=False keeps raw image coordinates. It exists only for the ablation study."""
     a = check(rows)
     xyz = a[:,4:].reshape(-1,83,3).copy()
+    if not center:
+        return a[:,:4], xyz*a[:,GROUPS,None]
     shoulder = xyz[:,45:47]
     midpoint = shoulder.mean(axis=1)
     width = np.linalg.norm(shoulder[:,0,:2]-shoulder[:,1,:2],axis=1)
@@ -89,8 +93,8 @@ def canonical(rows):
     return flags,xyz
 
 
-def normalize(rows, *, local=True, velocity=True):
-    flags,xyz = canonical(resample(rows))
+def normalize(rows, *, local=True, velocity=True, center=True):
+    flags,xyz = canonical(resample(rows),center)
     if flags[:,2].mean()<0.5 or not flags[:,:2].any():
         raise ValueError('Insufficient shoulder or hand landmarks')
     hands = xyz[:,:42].reshape(FRAMES,2,21,3)
