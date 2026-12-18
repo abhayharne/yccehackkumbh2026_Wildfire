@@ -13,7 +13,8 @@ export function renderChips(box, sentences, unknown = []) {
   sentences.forEach((sentence, index) => {
     if (index) add('|', 'sep');
     for (const g of sentence.glosses) chips.push(add(g, 'sign'));
-    if (sentence.question) add('? eyebrows up', 'mark', 'Question: eyebrows raised');
+    if (sentence.questionWord) add('?', 'mark', 'Question word included');
+    else if (sentence.question) add('? eyebrows up', 'mark', 'Question: eyebrows raised');
   });
   for (const word of unknown) add(word, 'unknown', 'No sign in the vocabulary for this word');
   return chips;

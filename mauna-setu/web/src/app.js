@@ -85,6 +85,10 @@ function onPacket(data) {
   if (!packet) return;
   if (packet.type === 'approved') return doctorReceives(packet);
   if (packet.type === 'caption') return captions.receive(packet);
+  // Empty sequences and older senders' unknown words must not leave a
+  // previous instruction playing or replayable beside a new caption.
+  $('replay').disabled = !packet.s.length || packet.unk.length > 0;
+  if ($('replay').disabled) return avatar.captionOnly(packet.text);
   avatar.enqueue({u: packet.u, sentences: fromWire(packet.s), unknown: packet.unk,
     onStart(t, immediate) {
       // Only a sentence that started straight away says anything about processing delay.

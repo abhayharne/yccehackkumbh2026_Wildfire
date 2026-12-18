@@ -4,6 +4,7 @@
 import {render} from './skeleton.js';
 import {now} from './latency.js';
 import {renderChips} from './chips.js';
+import {CLINICAL_SIGNS, VOCAB} from './gloss.js';
 
 const GROUP_OF = [...Array(21).fill(0), ...Array(21).fill(1), ...Array(11).fill(2), ...Array(30).fill(3)];
 const WIDTH = 4 + 83 * 2;
@@ -37,13 +38,14 @@ export function createAvatar({canvas, chipBox, note, onIdle = () => {}}) {
   const frame = new Float32Array(256);
   const blend = new Float32Array(WIDTH);
   let library = null, loading = null, queue = [], current = null, raf = 0, rate = 1.25, last = null, chips = [];
+  let generation = 0;
   const mark = state => { canvas.dataset.state = state; };
   mark('idle');
 
   function describe() {
-    note.textContent = library ?
-      `${library.clips.size} of 45 signs have recorded motion. Others are shown as text.` :
-      'No recorded sign motion yet. The gloss sequence is shown as text. Record signs, then run python -m training.build_avatar_clips.';
+    const recorded = CLINICAL_SIGNS.filter(g => library?.clips.has(g)).length;
+    note.textContent = recorded + ' of ' + CLINICAL_SIGNS.length + ' signs in the recording list have motion. ' +
+      'The ' + VOCAB.length + ' draft labels are unverified. Phrases with missing clips play as text only.';
   }
   function load() {
     loading ??= fetch('/src/avatar/clips.json', {cache: 'no-store'})
@@ -68,10 +70,13 @@ export function createAvatar({canvas, chipBox, note, onIdle = () => {}}) {
     item.sentences.forEach((sentence, si) => {
       if (si) push({kind: 'pause', ms: PAUSE});
       let before = null;
+      // Don't animate only a fragment (e.g. TAKE without NO).
+      const hasMotion = sentence.glosses.every(g => library?.clips.has(g));
+      const liftBrows = sentence.question && !sentence.questionWord;
       for (const gloss of sentence.glosses) {
-        const clip = library?.clips.get(gloss) ?? null;
-        if (before && clip) push({kind: 'blend', ms: GAP, from: before, to: clip, question: sentence.question});
-        push({kind: 'sign', gloss, clip, chip: chip++, question: sentence.question,
+        const clip = hasMotion ? library.clips.get(gloss) : null;
+        if (before && clip) push({kind: 'blend', ms: GAP, from: before, to: clip, question: liftBrows});
+        push({kind: 'sign', gloss, clip, chip: chip++, question: liftBrows,
               ms: clip ? library.frames / library.fps * 1000 : HOLD});
         before = clip;
       }
@@ -97,13 +102,13 @@ export function createAvatar({canvas, chipBox, note, onIdle = () => {}}) {
     const vector = part && pose(part, local);
     if (!vector) {
       render(canvas, null);
-      if (part?.kind === 'sign') { label(part.gloss); label(library ? 'no recorded clip' : 'text only', true); }
+      if (part?.kind === 'sign') { label(part.gloss); label('text only', true); }
       return;
     }
     frame[0] = 1; frame[2] = library.aspect;
     for (let k = 0; k < 4; k++) frame[3 + k] = vector[k];
     for (let p = 0; p < 83; p++) { frame[7 + 3 * p] = vector[4 + 2 * p]; frame[8 + 3 * p] = vector[5 + 2 * p]; frame[9 + 3 * p] = 0; }
-    // A question is signed with raised eyebrows. The face points 0-9 are the two brows.
+    // The demo uses a brow lift only for yes/no questions. The face points 0-9 are the two brows.
     if (part.question) for (let p = 53; p < 63; p++) frame[8 + 3 * p] -= BROW_LIFT;
     render(canvas, frame);
     if (part.kind === 'sign') label(part.gloss, true);
@@ -149,7 +154,9 @@ export function createAvatar({canvas, chipBox, note, onIdle = () => {}}) {
     load,
     // A revised transcript for the same utterance replaces it instead of signing both versions.
     enqueue(item) {
+      const expected = generation;
       load().then(() => {
+        if (generation !== expected) return;
         last = item.u >= 0 ? item : last;
         if (current?.item.u === item.u && item.u >= 0) {
           item.onStart = current.fired ? undefined : item.onStart;
@@ -167,7 +174,14 @@ export function createAvatar({canvas, chipBox, note, onIdle = () => {}}) {
       if (last) this.enqueue({...last, u: -1, onStart: undefined});
     },
     setRate(value) { if (value > 0 && value <= 3) rate = value; },
+    captionOnly(text) {
+      this.stop();
+      chipBox.textContent = 'Caption only. ' + text;
+      render(canvas, null);
+      label('Read the full caption', true);
+    },
     stop() {
+      generation++;
       cancelAnimationFrame(raf);
       current = null;
       queue = [];
