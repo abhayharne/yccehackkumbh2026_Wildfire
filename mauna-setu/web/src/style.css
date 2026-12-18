@@ -179,26 +179,11 @@ body.attention::after{content:"";position:fixed;inset:0;border:12px solid #ffe14
 #signState:empty{display:none}
 #choices button[aria-pressed=true]{background:#194e45;color:#fff}
 
-/* Keep the patient start screen focused on one action. */
+/* One-tap call controls use the same layout as the patient consultation. */
 #mediaNote{display:none}
-body[data-role="patient"]:is([data-state="Ready"],[data-state="Allow camera and mic"]) {
-  & .top, & #security, & .chat, & main > section, & footer,
-  & .pip, & #status, & #other, & #remote, & #captionDock {display:none}
-  & .grid{display:block;max-width:540px;margin:clamp(20px,8vh,96px) auto}
-  & #error:not(:empty){max-width:540px;margin:20px auto}
-  & .stage{height:auto;background:white;color:#123c39}
-  & .placeholder{position:static;padding:44px 20px 28px}
-  & .person{color:#087561;background:#e0f5ec;width:88px;height:88px}
-  & .placeholder h2{font-size:clamp(28px,5vw,36px)}
-  & .placeholder p{color:#405d5b;font-size:18px;max-width:310px}
-  & .bar{flex-direction:column;height:auto;padding:0 7% 36px;gap:16px}
-  & #join{width:100%;min-height:72px;font-size:22px;border-radius:16px}
-  & #join svg{width:30px;height:30px}
-  & #mediaNote{display:block;color:#405d5b;text-align:center}
-}
-body[data-role="patient"] .room{display:none}
-body[data-role="patient"][data-state="Waiting"] {
-  & #security, & .chat, & main > section, & #captionDock, & footer{display:none}
-  & .grid{display:block;max-width:760px;margin:18px auto}
-  & #leave{min-height:54px}
-}
+body[data-role="patient"] #join{width:min(100%,420px);min-height:58px;font-size:20px}
+body[data-role="patient"] #join svg{width:26px;height:26px}
+body[data-role="patient"] .bar:has(#join:not([hidden])){height:auto;flex-direction:column;padding:14px 16px;gap:8px}
+body[data-role="patient"] #join:not([hidden]) + #mediaNote{display:block;text-align:center;color:#405d5b;font-size:14px}
+body[data-role="patient"]:is([data-state="Ready"],[data-state="Allow camera and mic"]) .stage{height:clamp(280px,38vh,420px)}
+body[data-role="patient"][data-state="Waiting"] #leave{min-height:54px}
