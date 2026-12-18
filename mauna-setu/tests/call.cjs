@@ -11,15 +11,27 @@ async function start(port, ...args) {
   await Promise.race([once(proc.stdout,'data'), once(proc,'exit').then(() => {throw Error('Server startup failed')})]);
 }
 async function startReceiver() {
-  const script = "import asyncio\nfrom recognizer.server import listener\nasync def run():\n async with listener(15173,model_path=None,practice=True):\n  print('ready',flush=True)\n  await asyncio.Future()\nasyncio.run(run())";
-  const proc=spawn(process.env.PYTHON || 'python',['-c',script],{stdio:['ignore','pipe','inherit'],windowsHide:true});
+  // Keep the real test receiver separate from the patient's server on port 8000.
+  const script = "import asyncio\nfrom recognizer.server import listener\nasync def run():\n async with listener(15173,model_path=None,practice=True,receiver_port=0) as server:\n  print('READY_PORT',server.sockets[0].getsockname()[1],flush=True)\n  await asyncio.Future()\nasyncio.run(run())";
+  const program=process.env.TEST_OPENHANDS ? script.replace('practice=True','openhands=True') : script;
+  const proc=spawn(process.env.PYTHON || 'python',['-c',program],{stdio:['ignore','pipe','inherit'],windowsHide:true});
   servers.push(proc);
-  await Promise.race([once(proc.stdout,'data'),once(proc,'exit').then(()=>{throw Error('Receiver failed')})]);
+  return new Promise((resolve,reject)=>{
+    let output='';
+    const timer=setTimeout(()=>reject(Error('Receiver startup timed out')),15000);
+    proc.stdout.on('data',chunk=>{
+      output+=chunk.toString();
+      const match=output.match(/READY_PORT (\d+)/);
+      if(match){clearTimeout(timer);resolve(Number(match[1]));}
+    });
+    proc.once('error',err=>{clearTimeout(timer);reject(err);});
+    proc.once('exit',()=>{clearTimeout(timer);reject(Error('Receiver failed'));});
+  });
 }
 async function exercise() {
   let browser;
   try {
-    await startReceiver();
+    const receiverPort = await startReceiver();
     await start(15173, '--lan');
     await start(15174, '--connect', '127.0.0.1:15173');
     browser = await chromium.launch({channel:'chrome', headless:true, args:[
@@ -36,7 +48,7 @@ async function exercise() {
       }));
       tab.on('pageerror', err=>{console.error(err);errors.push(String(err))});
       tab.on('console', msg=>{if(msg.type()==='error') console.error(msg.text())});
-      await tab.addInitScript(useChromeDevices => {
+      await tab.addInitScript(({useChromeDevices,receiverPort}) => {
         // A moving test pattern and an audio tone keep the two tabs independent.
         if (!useChromeDevices && navigator.mediaDevices) {
           navigator.mediaDevices.getUserMedia = async () => {
@@ -72,8 +84,10 @@ async function exercise() {
         const NativeSocket = window.WebSocket;
         window.WebSocket = class extends NativeSocket {
           constructor(...args) {
+            if(typeof args[0]==='string' && args[0].startsWith('ws://127.0.0.1:8000/'))
+              args[0]=args[0].replace('ws://127.0.0.1:8000/', 'ws://127.0.0.1:'+receiverPort+'/');
             super(...args);
-            if (this.url.endsWith(':8000/ws')) window.landmarkReceiver = this;
+            if (this.url.endsWith(':'+receiverPort+'/ws')) window.landmarkReceiver = this;
           }
         };
         const Original = window.RTCPeerConnection;
@@ -89,7 +103,7 @@ async function exercise() {
             return window.testChannels[link.label] = link;
           }
         };
-      }, Boolean(process.env.CHROME_DEVICES));
+      }, {useChromeDevices:Boolean(process.env.CHROME_DEVICES),receiverPort});
       await tab.goto('http://'+(process.env.TEST_HOST || '127.0.0.1')+':'+port+'/'+role+'?room='+room);
       return tab;
     }
@@ -141,6 +155,31 @@ async function exercise() {
     }
     await Promise.all([connected(patient),connected(doctor)]);
     console.log('PASS: audio bytes, decoded video, local previews, three channel configurations on both sides');
+    if (process.env.TEST_OPENHANDS) {
+      await patient.click('#tracking');
+      await patient.locator('#singleSign').waitFor();
+      assert.match(await patient.locator('#signList').textContent(), /HELLO/);
+      await patient.click('#signToggle');
+      await patient.waitForFunction(()=>document.querySelector('#signToggle').textContent==='Finish sign');
+      await patient.waitForTimeout(1800);
+      await patient.click('#signToggle');
+      await patient.locator('#choices button').first().waitFor();
+      assert.equal(await patient.locator('#choices button').count(),3);
+      assert.ok(await patient.isDisabled('#approve'));
+      assert.equal(await doctor.locator('.bubble').count(),0);
+      await patient.locator('#choices button').first().click();
+      await patient.waitForFunction(()=>!document.querySelector('#approve').disabled);
+      const sign=await patient.innerText('#sentence');
+      assert.match(sign,/Selected sign/);
+      assert.equal(await doctor.locator('.bubble').count(),0);
+      await patient.click('#approve');
+      await doctor.locator('.bubble').filter({hasText:sign}).waitFor();
+      assert.equal(await doctor.locator('.bubble').count(),1);
+      await patient.waitForFunction(()=>!document.querySelector('#signToggle').disabled);
+      assert.deepEqual(errors,[]);
+      console.log('PASS: Real OpenHands checkpoint on synthetic poses, three choices, manual confirmation and WebRTC delivery');
+      return;
+    }
     for (const [sender,receiver,text] of [[patient,doctor,'Hello <b>doctor</b>'],[doctor,patient,'नमस्कार 👋']]) {
       await sender.fill('#text',text);
       await sender.press('#text','Enter');

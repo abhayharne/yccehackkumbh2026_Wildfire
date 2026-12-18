@@ -169,3 +169,12 @@ body.attention::after{content:"";position:fixed;inset:0;border:12px solid #ffe14
 .lat tr[data-state=pass] td:last-child{color:#0b6a43;font-weight:700}
 .lat tr[data-state=fail] td:last-child{color:#a3251f;font-weight:700}
 @media(max-width:850px){.ret{flex-direction:column}.avatarBox{flex:none;width:100%;max-width:360px}}
+
+#singleSign{margin:12px 0;padding:16px;background:#edf8f6;border-radius:12px}
+#singleSign p{margin:6px 0 12px;line-height:1.45}
+#singleSign details{margin-top:12px;font-size:14px}
+#singleSign summary{cursor:pointer;font-weight:600;color:#145a50}
+#singleSign #signList{max-height:160px;overflow:auto;line-height:1.7}
+#signState{display:block;margin-top:6px;font-weight:600}
+#signState:empty{display:none}
+#choices button[aria-pressed=true]{background:#194e45;color:#fff}

@@ -54,7 +54,7 @@ def page(connection, request):
                                                         "Connection": "close"}), b"")
         return connection.respond(HTTPStatus.NOT_FOUND, "Run python setup_tracking.py")
     body = file.read_bytes()
-    headers = Headers({"Content-Type": TYPES[file.suffix] + "; charset=utf-8",
+    headers = Headers({"Content-Type": TYPES[file.suffix] + ("" if file.suffix in (".wasm",".task") else "; charset=utf-8"),
                        "Content-Length": str(len(body)), "Cache-Control": "no-store",
                        "Connection": "close", "Referrer-Policy": "no-referrer",
                        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; connect-src 'self' ws://localhost:* ws://127.0.0.1:*; media-src 'self' blob:; frame-ancestors 'none'"})

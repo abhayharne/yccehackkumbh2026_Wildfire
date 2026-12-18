@@ -115,6 +115,13 @@
         <button id="pauseVideo" disabled>Skeleton only</button>
       </div>
       <small id="localState"></small>
+      <div id="singleSign" hidden>
+        <strong>OpenHands &middot; One sign at a time</strong>
+        <p>Keep both shoulders visible. Press Start sign, sign once, then press Finish sign. Try HELLO or THANK YOU. PAIN and FEVER are outside this vocabulary.</p>
+        <button id="signToggle" type="button">Start sign</button>
+        <span id="signState" role="status"></span>
+        <details><summary>See all 263 supported signs</summary><p id="signList"></p></details>
+      </div>
       <small id="cueState"></small>
       <div id="reviewSettings" hidden>
         <label><input type="checkbox" id="autoHello"> Automatically send clear greetings only</label>

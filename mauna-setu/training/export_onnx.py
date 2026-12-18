@@ -8,7 +8,7 @@ import numpy as np
 import onnxruntime as ort
 
 from recognizer.normalize import FRAMES, FEATURES
-from recognizer.model import HIDDEN
+
 
 
 def varint(n):
@@ -45,6 +45,7 @@ def attr(name,value):
 
 
 def graph_bytes(net,classes):
+    from recognizer.model import HIDDEN
     params = {k:v.numpy() for k,v in net.state_dict().items()}
     nodes, tensors = [],[]
 

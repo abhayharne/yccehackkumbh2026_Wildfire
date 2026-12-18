@@ -1,5 +1,33 @@
 # MAUNA Setu | HackKumbh MED-04
 
+## Pretrained Indian Sign Language recognition
+
+The patient host runs AI4Bharat OpenHands INCLUDE ST-GCN locally using ONNX Runtime on CPU. It recognises 263 isolated signs. On a fresh checkout run the following from the mauna-setu folder in PowerShell.
+
+```powershell
+python -m pip install -r requirements.txt numpy onnxruntime
+python setup_tracking.py
+python setup_openhands.py
+python run.py --openhands
+```
+
+The setup caches the original release archives and the converted model under models/openhands, ignored by Git. The original video dataset is unnecessary for inference. The default launcher prefers the clinical model if one exists, then falls back to the installed OpenHands model. Use --openhands to select it explicitly. For a two-machine test add --lan on the patient host and use the existing --connect command on the doctor's machine.
+
+1. Open the [patient](http://127.0.0.1:5173/patient?room=demo) and [doctor](http://127.0.0.1:5173/doctor?room=demo) pages in Chrome. Join both with camera and microphone permissions. Mute audio on a shared laptop to avoid feedback.
+2. In the patient view press **Start tracking**. Wait for the tracking status and make sure your hands, face and shoulders fit inside the camera frame.
+3. Use **Start sign**, perform a single sign, then press **Finish sign**. The server uses 8 to 180 frames. Try HELLO, THANK YOU or DOCTOR. The complete vocabulary is available in the panel.
+4. Choose a candidate and confirm explicitly to send the selected label. Discard if the correct word is missing. The scores are relative model outputs. Even an unknown gesture can produce a high score.
+
+This mode bypasses clinical sentence templates and automatic approval. It cannot recognise HEAD, PAIN, FEVER or ALLERGY. COLD is an adjective in the source vocabulary. This model has no demonstrated clinical accuracy. The normal WebRTC video and skeleton sharing controls still apply. The separate 27-point model input stays on localhost.
+
+The adapter uses two-dimensional MediaPipe pose and hand points, the original minimal_27 order, clip-level shoulder centring and scaling, and the sorted training Word IDs. Each graph layer uses the release adjacency and learned importance weights. The conversion does not require PyTorch. Setup checks both archive SHA-256 values and reads a restricted set of checkpoint tensor records. To test the converted graph against an independent Paddle implementation run the Python suite with the training dependencies and the installed model. For the two-browser checkpoint test set TEST_OPENHANDS=1 in the environment before running node tests/call.cjs.
+
+### Credits
+
+- [AI4Bharat OpenHands](https://github.com/AI4Bharat/OpenHands) by Selvaraj et al., [paper](https://arxiv.org/abs/2110.05877), [release checkpoints_v1](https://github.com/AI4Bharat/OpenHands/releases/tag/checkpoints_v1). This project converts the ST-GCN checkpoint to ONNX and implements a local adapter. See the [upstream license](https://github.com/AI4Bharat/OpenHands/blob/main/LICENSE.txt).
+- [INCLUDE](https://doi.org/10.1145/3394171.3413528) by Sridhar et al. (2020), the Indian Sign Language dataset used for the released weights.
+
+
 ## Steps 11 and 12 | Evaluation and stage readiness
 
 See [ROUND_6.md](ROUND_6.md) and [STAGE_RUNBOOK.md](STAGE_RUNBOOK.md). `python -m training.evaluate --all` rebuilds [EVAL_REPORT.md](EVAL_REPORT.md) from the recordings, model and latency files that exist, and says plainly what it could not compute. The committed report has no figures yet because there are no real ISL recordings or trained model. `python preflight.py --role patient|doctor` checks a laptop before the demo and `python -m training.drill` draws unseen phrases for rehearsal. Plan B (CTC) was not built.

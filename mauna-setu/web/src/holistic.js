@@ -41,15 +41,43 @@ export async function openDetector() {
   });
 }
 
+// OpenHands minimal_27 uses eye centres (pose 2 and 5), absent in the skeleton packet.
+// Read them directly from MediaPipe. This second layout stays on localhost.
+export function openHandsPose(result) {
+  const xy = new Float32Array(54);
+  const hand = [0,4,5,8,9,12,13,16,17,20];
+  let i=0;
+  for (const [group,indices] of [['pose',[0,2,5,11,12,13,14]],['leftHand',hand],['rightHand',hand]]) {
+    const points=result[group+'Landmarks']?.[0];
+    for (const index of indices) {
+      const p=points?.[index];
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+        xy[i]=p.x;
+        xy[i+1]=p.y;
+      }
+      i+=2;
+    }
+  }
+  return xy;
+}
+
 // Only request another decoded frame after finishing this one. Never queue old frames.
 export function observe(detector,video,onFrame,onError) {
   let active = true, handle, last = -1;
+  // Use the decoded pixel dimensions even when the video is a small CSS preview.
+  const input=document.createElement('canvas');
+  const context=input.getContext('2d',{alpha:false});
   function tick(now) {
     if (!active) return;
     try {
       if (video.readyState>=2 && video.videoHeight && now>last) {
         last = now;
-        detector.detectForVideo(video, now, r=>onFrame(pack(r,now,video.videoWidth/video.videoHeight)));
+        if (input.width!==video.videoWidth || input.height!==video.videoHeight) {
+          input.width=video.videoWidth;
+          input.height=video.videoHeight;
+        }
+        context.drawImage(video,0,0);
+        detector.detectForVideo(input, now, r=>onFrame(pack(r,now,video.videoWidth/video.videoHeight),r));
       }
       if (active) handle = video.requestVideoFrameCallback(tick);
     } catch (error) { onError(error); }

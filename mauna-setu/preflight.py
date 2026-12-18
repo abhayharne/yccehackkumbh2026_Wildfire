@@ -55,7 +55,17 @@ def check_vendor(root=ROOT):
 def check_model(root=ROOT):
     path = root / 'models/signs.onnx'
     if not path.is_file():
-        return [item(FAIL, 'Trained sign model', f'{path} not found', 'python -m training.train --include include50')]
+        alternate = root / 'models/openhands/include_stgcn.onnx'
+        if alternate.is_file():
+            try:
+                from recognizer.openhands import OpenHands
+                model = OpenHands(alternate)
+            except Exception as error:
+                return [item(FAIL, 'OpenHands ST-GCN', str(error), 'python setup_openhands.py')]
+            return [item(PASS, 'OpenHands ST-GCN', f'{len(model.labels)} isolated signs'),
+                    item(WARN, 'Clinical model', 'Single signs only. Clinical phrases are unavailable.',
+                         'Collect clinical samples and train the clinical model for sentence mode.')]
+        return [item(FAIL, 'Trained sign model', f'{path} not found', 'python setup_openhands.py or train the clinical classifier')]
     try:
         from recognizer.segmenter import Classifier
         classifier = Classifier(path)

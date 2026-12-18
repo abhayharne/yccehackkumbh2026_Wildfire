@@ -63,7 +63,8 @@ export function setupReview(role,share) {
     $('reviewStatus').textContent='';
     $('draft').hidden=false;
     $('reviewTitle').textContent=packet.practice?'Practice · Sample signs only':'Private draft · Check the meaning';
-    $('gloss').textContent=packet.words.map(w=>w.gloss+(w.picked?' (chosen)':' '+Math.round(w.score*100)+'%')).join(' · ');
+    if (packet.mode==='openhands') $('reviewTitle').textContent='Private draft - Choose one sign';
+    $('gloss').textContent=packet.mode==='openhands' && !packet.text ? '' : packet.words.map(w=>w.gloss+(w.picked?' (chosen)':' '+Math.round(w.score*100)+'%')).join(' · ');
     $('sentence').textContent=packet.text || '';
     const signals=(packet.cues||[]).map(c=>({NEG:'Head shake',NOD:'Nod',QUESTION:'Raised eyebrows'})[c]);
     if (packet.location) signals.push('Location: '+packet.location);
@@ -76,7 +77,7 @@ export function setupReview(role,share) {
     $('gate').textContent=packet.reason || (packet.high?'Check the clinical details and any negation before sending.':
       'Check the sentence before sending.');
     packet.words.forEach((w,i)=>{
-      if (!w.options?.length || (w.score>=.80 && w.gloss!=='UNKNOWN')) return;
+      if (!w.options?.length || (packet.mode!=='openhands' && w.score>=.80 && w.gloss!=='UNKNOWN')) return;
       const group=document.createElement('div');
       const label=document.createElement('strong');
       label.textContent='Sign '+(i+1);
@@ -84,6 +85,7 @@ export function setupReview(role,share) {
       w.options.forEach((choice,j)=>{
         const button=document.createElement('button');
         button.textContent=choice.gloss+' '+Math.round(choice.score*100)+'%';
+        if (packet.mode==='openhands') button.setAttribute('aria-pressed',String(!!w.picked && w.gloss===choice.gloss));
         button.onclick=()=>command('choose',{word:i,option:j});
         group.append(button);
       });

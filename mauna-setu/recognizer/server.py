@@ -110,9 +110,13 @@ async def receive(ws, classifier=None, practice=False):
         pass
 
 
-def listener(port=5173, model_path=MODEL, practice=False):
+def listener(port=5173, model_path=MODEL, practice=False, receiver_port=8000, openhands=False):
     classifier = None
-    if model_path and Path(model_path).is_file():
+    if openhands:
+        from .openhands import OpenHands, receive_sign
+        classifier=OpenHands()
+        print('OpenHands INCLUDE ST-GCN ready. 263 isolated signs, explicit review.',flush=True)
+    elif model_path and Path(model_path).is_file():
         from .segmenter import Classifier
         classifier = Classifier(model_path)
         print('Loaded sign classifier with',len(classifier.labels),'classes',flush=True)
@@ -120,9 +124,13 @@ def listener(port=5173, model_path=MODEL, practice=False):
         print('No trained sign model. Landmark transport only.',flush=True)
 
     async def handle(ws):
+        if openhands:
+            return await receive_sign(ws,classifier)
+        if ws.request.path=='/ws':
+            await ws.send('receiver-ready')
         await receive(ws,classifier,practice)
 
-    return serve(handle,'127.0.0.1',8000,compression=None,max_size=PACKET.size,
+    return serve(handle,'127.0.0.1',receiver_port,compression=None,max_size=PACKET.size,
                  origins=[f'http://{host}:{port}' for host in ('localhost','127.0.0.1')])
 
 
