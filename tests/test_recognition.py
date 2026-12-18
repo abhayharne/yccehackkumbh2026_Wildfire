@@ -151,7 +151,7 @@ class TestRoundTrip(unittest.TestCase):
                     await socket.send(PACKET.pack(1,i*50,16/9,*row))
                 while True:
                     item=await asyncio.wait_for(socket.recv(),timeout=10)
-                    if item!='recognizing':
+                    if item!='recognizing' and json.loads(item)['type']=='draft':
                         break
                 packet=json.loads(item)
                 self.assertEqual(packet['type'],'draft')

@@ -8,6 +8,10 @@ import struct
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
+from .nonmanual import CueDetector
+from .safety import Review,word
+from .practice import sample
+
 PACKET = struct.Struct('<256f')
 
 
@@ -24,37 +28,89 @@ def decode(packet):
 MODEL = Path(__file__).resolve().parents[1]/'models/signs.onnx'
 
 
-async def receive(ws, classifier=None):
-    if ws.request.path != '/ws':
+async def receive(ws, classifier=None, practice=False):
+    demo = practice and ws.request.path=='/practice'
+    if not demo and ws.request.path!='/ws':
         return await ws.close(1008, 'Unknown path')
     segmenter = None
-    if classifier is not None:
+    if classifier is not None and not demo:
         from .segmenter import Segmenter
         segmenter = Segmenter(classifier)
-    count, last = 0, -1
+    detector = CueDetector()
+    review = Review()
+    signals, locations = set(),set()
+    count, last, telemetry = 0, -1, -1000
+
+    async def send(payload):
+        if payload:
+            await ws.send(json.dumps(payload,allow_nan=False))
+
     try:
         async for packet in ws:
-            timestamp, features = decode(packet)
-            if timestamp <= last:
+            if isinstance(packet,str):
+                request = json.loads(packet)
+                if not isinstance(request,dict):
+                    raise ValueError('Invalid review command')
+                if demo and request.get('type')=='sample':
+                    if not review.pending and isinstance(request.get('key'),str):
+                        await send(sample(review,request['key']))
+                    continue
+                result = review.handle(request,last)
+                if result:
+                    detector.reset_motion()
+                    if segmenter:
+                        segmenter.reset()
+                    signals.clear()
+                    locations.clear()
+                    await send(result)
                 continue
+            if demo:
+                raise ValueError('Practice accepts sample IDs only')
+            timestamp, features = decode(packet)
+            if timestamp<=last:
+                continue
+            if last>=0 and timestamp-last>750:
+                signals.clear()
+                locations.clear()
+                review.armed = None
             last = timestamp
             count += 1
-            if count == 1 or count % 60 == 0:
+            if count==1 or count%60==0:
                 await ws.send('received' if segmenter is None else 'recognizing')
-                print(f'Receiver accepted {count} frames of {len(features)} features', flush=True)
-            if segmenter is not None:
-                phrase = await asyncio.to_thread(segmenter.feed,timestamp,features)
-                if phrase:
-                    candidates = [{'gloss':label,'score':round(score,4)} for label,score in phrase]
-                    print('Unconfirmed:', ' '.join(f'{label} ({score:.2f})' for label,score in phrase),flush=True)
-                    await ws.send(json.dumps({'type':'draft','words':candidates}))
+            cues,region = detector.feed(timestamp,features,PACKET.unpack(packet)[2])
+            if timestamp-telemetry>=250:
+                telemetry = timestamp
+                await send(dict(type='cues',active=sorted(cues),calibrated=detector.baseline is not None))
+            if review.pending:
+                await send(review.gesture(cues,timestamp))
+                continue
+            if segmenter is None:
+                continue
+            phrase = await asyncio.to_thread(segmenter.feed,timestamp,features)
+            if segmenter.clip or segmenter.words or phrase:
+                signals.update(cues)
+                if region:
+                    locations.add(region)
+            else:
+                signals.clear()
+                locations.clear()
+            if phrase:
+                words = [word(label,score,options) for label,score,options in phrase]
+                # Competing locations require clarification. Do not select the nearest by accident.
+                touch = next(iter(locations)) if len(locations)==1 else 'AMBIGUOUS' if locations else None
+                draft = review.start(words,signals,touch)
+                print('Local review:',len(words),'signs,',draft['action'],flush=True)
+                await send(draft)
+                signals.clear()
+                locations.clear()
+                detector.reset_motion()
     except ValueError:
-        await ws.close(1007, 'Invalid landmark packet')
+        await ws.close(1007, 'Invalid local packet')
     except ConnectionClosed:
         pass
 
 
-def listener(port=5173, model_path=MODEL):
+def listener(port=5173, model_path=MODEL, practice=False):
     classifier = None
     if model_path and Path(model_path).is_file():
         from .segmenter import Classifier
@@ -64,7 +120,7 @@ def listener(port=5173, model_path=MODEL):
         print('No trained sign model. Landmark transport only.',flush=True)
 
     async def handle(ws):
-        await receive(ws,classifier)
+        await receive(ws,classifier,practice)
 
     return serve(handle,'127.0.0.1',8000,compression=None,max_size=PACKET.size,
                  origins=[f'http://{host}:{port}' for host in ('localhost','127.0.0.1')])
