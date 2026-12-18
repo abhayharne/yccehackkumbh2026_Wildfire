@@ -19,76 +19,86 @@ class Security(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(listener.wait_closed)
         self.addCleanup(listener.close)
         self.url = f"ws://127.0.0.1:{listener.sockets[0].getsockname()[1]}/signal"
-        self.invites = server.issue(self.origin)
-
-    async def join(self, role, **changes):
-        url, code = self.invites[role]
-        parts = urlsplit(url)
-        packet = dict(type="join", room=parts.query[5:], role=role, token=parts.fragment)
-        if code:
-            packet["code"] = code
-        ws = await connect(self.url, origin=self.origin)
-        self.addAsyncCleanup(ws.close)
-        await ws.send(json.dumps(packet | changes))
-        return ws, json.loads(await asyncio.wait_for(ws.recv(), 2))["type"]
-
-    async def test_doctor_requires_code(self):
-        self.assertEqual(self.invites["patient"][1], "")
-        for code in ("", None, "wrong"):
-            self.assertEqual((await self.join("doctor", code=code))[1], "error")
-        self.assertEqual((await self.join("doctor"))[1], "waiting")
-        self.assertEqual((await self.join("patient"))[1], "ready")
-
-    async def test_appointment(self):
         server.booking_origin = self.origin
         self.addCleanup(setattr, server, "booking_origin", None)
-        async with connect(self.url, origin=self.origin) as bad:
-            await bad.send(json.dumps(dict(type="dashboard", key="invalid")))
-            self.assertEqual(json.loads(await bad.recv())["type"], "error")
-        async with connect(self.url, origin=self.origin) as desk:
-            await desk.send(json.dumps(dict(type="dashboard", key=server.doctor_key)))
-            self.assertEqual(json.loads(await desk.recv())["waiting"], [])
-            async with connect(self.url, origin=self.origin) as book:
-                await book.send('{"type":"book"}')
-                result = json.loads(await book.recv())
-                self.assertEqual(set(result), {"type", "url"})
-                self.invites["patient"] = (result["url"], "")
-            patient, state = await self.join("patient")
-            self.assertEqual(state, "waiting")
-            answer, = json.loads(await asyncio.wait_for(desk.recv(), 2))["waiting"]
-            self.invites["doctor"] = answer["url"], answer["code"]
-            self.assertEqual((await self.join("doctor"))[1], "ready")
-            self.assertEqual(json.loads(await patient.recv())["type"], "ready")
-            self.assertEqual(json.loads(await desk.recv())["waiting"], [])
+
+    async def receive(self, ws):
+        return json.loads(await asyncio.wait_for(ws.recv(), 2))
+
+    async def request(self, **packet):
+        ws = await connect(self.url, origin=self.origin)
+        self.addAsyncCleanup(ws.close)
+        await ws.send(json.dumps(packet))
+        return ws, await self.receive(ws)
+
+    async def dashboard(self):
+        desk, state = await self.request(type="dashboard", key=server.doctor_key)
+        self.assertEqual(state, {"type": "queue", "waiting": []})
+        return desk
+
+    async def book(self, desk):
+        patient, state = await self.request(type="book")
+        # No patient URL, room number, token or code is sent to the client.
+        self.assertEqual(state, {"type": "waiting"})
+        answer, = (await self.receive(desk))["waiting"]
+        parts = urlsplit(answer["url"])
+        self.assertEqual(parts.path, "/doctor")
+        self.assertEqual(parts.query, "room=" + answer["room"])
+        return patient, dict(type="join", room=answer["room"], role="doctor",
+                             token=parts.fragment, code=answer["code"])
+
+    async def test_only_the_dashboard_gets_an_invitation(self):
+        patient, state = await self.request(type="book")
+        self.assertEqual(state, {"type": "waiting"})
+        _, denied = await self.request(type="dashboard", key="wrong")
+        self.assertEqual(denied["type"], "error")
+        desk, state = await self.request(type="dashboard", key=server.doctor_key)
+        self.assertEqual(len(state["waiting"]), 1)
+        await patient.close()
+        self.assertEqual((await self.receive(desk))["waiting"], [])
+
+    async def test_doctor_requires_code_and_cannot_claim_patient_seat(self):
+        desk = await self.dashboard()
+        patient, answer = await self.book(desk)
+        for invalid in [dict(code=""), dict(code=None), dict(code="wrong"),
+                        dict(role="patient"), dict(token="wrong"), dict(room="demo")]:
+            self.assertEqual((await self.request(**(answer | invalid)))[1]["type"], "error")
+        doctor, state = await self.request(**answer)
+        self.assertEqual(state["type"], "ready")
+        self.assertEqual((await self.receive(patient))["type"], "ready")
+        self.assertEqual((await self.receive(desk))["waiting"], [])
+        self.assertEqual((await self.request(**answer))[1]["type"], "error")
 
     async def test_origin(self):
         with self.assertRaises(InvalidStatus):
             await connect(self.url, origin="https://invalid.example")
 
     async def test_lifecycle(self):
-        for bad in [dict(room="demo"), dict(token=""), dict(code="bad"), dict(token=self.invites["doctor"][0].split("#")[1])]:
-            self.assertEqual((await self.join("patient", **bad))[1], "error")
-        patient, state = await self.join("patient")
-        self.assertEqual(state, "waiting")
-        self.assertEqual((await self.join("patient"))[1], "error")
-        doctor, state = await self.join("doctor")
-        self.assertEqual(state, "ready")
-        self.assertEqual(json.loads(await patient.recv())["type"], "ready")
+        desk = await self.dashboard()
+        patient, answer = await self.book(desk)
+        doctor, state = await self.request(**answer)
+        self.assertEqual(state["type"], "ready")
+        self.assertEqual((await self.receive(patient))["type"], "ready")
+        self.assertEqual((await self.receive(desk))["waiting"], [])
         await patient.send('{"type":"chat","text":"discard"}')
         await patient.send('{"type":"offer","description":{"type":"offer","sdp":"test"}}')
-        self.assertEqual(json.loads(await asyncio.wait_for(doctor.recv(), 2))["type"], "offer")
+        self.assertEqual((await self.receive(doctor))["type"], "offer")
         await doctor.close()
         await asyncio.wait_for(patient.wait_closed(), 2)
-        self.assertEqual((await self.join("doctor"))[1], "error")
-        self.assertEqual((await self.join("patient"))[1], "error")
-        self.assertNotEqual(server.issue(self.origin)["patient"], self.invites["patient"])
+        self.assertEqual((await self.receive(desk))["waiting"], [])
+        self.assertEqual((await self.request(**answer))[1]["type"], "error")
+        _, second = await self.book(desk)
+        self.assertNotEqual(answer["room"], second["room"])
+        self.assertNotEqual(answer["token"], second["token"])
 
     async def test_timeout(self):
-        self.invites = server.issue(self.origin, lifetime=0.2)
-        ws, state = await self.join("doctor")
-        self.assertEqual(state, "waiting")
-        await asyncio.wait_for(ws.wait_closed(), 2)
-        self.assertEqual((await self.join("patient"))[1], "error")
+        self.addCleanup(setattr, server, "CALL_LIFETIME", server.CALL_LIFETIME)
+        server.CALL_LIFETIME = 0.3
+        desk = await self.dashboard()
+        patient, answer = await self.book(desk)
+        await asyncio.wait_for(patient.wait_closed(), 2)
+        self.assertEqual((await self.receive(desk))["waiting"], [])
+        self.assertEqual((await self.request(**answer))[1]["type"], "error")
 
 
 if __name__ == "__main__":

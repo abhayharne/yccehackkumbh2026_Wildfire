@@ -20,7 +20,7 @@
   <div class="grid">
     <section class="call" aria-label="Call">
       <div class="stage">
-        <div class="placeholder">
+        <div class="placeholder" role="status" aria-live="polite">
           <svg class="person" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="16" r="8"/><path d="M9 40v-3a15 9 0 0 1 30 0v3"/></svg>
           <h2 id="headline"></h2><p id="hint"></p>
         </div>
@@ -38,7 +38,8 @@
         <p class="dockHint">The doctor's words appear here as they speak.</p>
       </div>
       <div class="bar">
-        <button id="join"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></svg>Join call</button>
+        <button disabled id="join"><svg aria-hidden="true" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></svg>Join call</button>
+        <p id="mediaNote">Your camera and microphone will turn on.</p>
         <div id="controls" hidden>
           <button id="mic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg><span>Mute</span></button>
           <button id="cam"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></svg><span>Stop video</span></button>

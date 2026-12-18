@@ -27,7 +27,7 @@ class IgnoreEmptyConnections(logging.Filter):
 
 logging.getLogger("websockets.server").addFilter(IgnoreEmptyConnections())
 WEB = Path(__file__).resolve().parents[1] / "web"
-PAGES = {"/": "appointments.html", "/dashboard": "appointments.html",
+PAGES = {"/": "index.html", "/dashboard": "appointments.html",
          "/src/appointments.js": "src/appointments.js", "/src/appointments.css": "src/appointments.css", "/patient": "index.html", "/doctor": "index.html",
          "/src/app.js": "src/app.js", "/src/webrtc.js": "src/webrtc.js",
          "/src/style.css": "src/style.css"}
@@ -44,6 +44,7 @@ rooms = {}
 dashboards = set()
 doctor_key = secrets.token_hex(16)
 booking_origin = None
+CALL_LIFETIME = 3600
 
 
 def notify_doctor():
@@ -66,17 +67,19 @@ async def dashboard(ws, key):
         dashboards.discard(ws)
 
 
-async def book(ws):
-    if not booking_origin or len(rooms) >= 32:
-        await send(ws, "error", message="Bookings unavailable. Try again later.")
-        return
-    invites = issue(booking_origin)
-    patient, _ = invites["patient"]
-    doctor, code = invites["doctor"]
-    name = urlsplit(patient).query.removeprefix("room=")
-    rooms[name]["answer"] = dict(room=name, url=doctor, code=code)
-    await send(ws, "booked", url=patient)
-
+def book(ws):
+    """Bind the patient seat directly to the requesting connection."""
+    name = secrets.token_urlsafe(18)
+    token = secrets.token_urlsafe(32)
+    code = secrets.token_hex(8)
+    entry = rooms[name] = {
+        "peers": {"patient": ws},
+        "deadline": time.monotonic() + CALL_LIFETIME,
+        "answer": dict(room=name, url=f"{booking_origin}/doctor?room={name}#{token}", code=code),
+    }
+    entry["timer"] = asyncio.get_running_loop().call_later(
+        CALL_LIFETIME, lambda: asyncio.create_task(retire(name, entry)))
+    return name, entry
 
 
 def page(connection, request):
@@ -111,33 +114,37 @@ async def signal(ws):
         return
     if not isinstance(join, dict):
         return
-    if join.get("type") == "book":
-        return await book(ws)
     if join.get("type") == "dashboard":
         return await dashboard(ws, join.get("key"))
-    if join.get("type") != "join":
+    if join == {"type": "book"}:
+        if not booking_origin or len(rooms) >= 32:
+            await send(ws, "error", message="All slots are full. Try again later.")
+            return
+        role = "patient"
+        name, entry = book(ws)
+    elif join.get("type") == "join" and join.get("role") == "doctor":
+        name, role = join.get("room"), "doctor"
+        entry = rooms.get(name) if isinstance(name, str) else None
+        answer = entry and entry.get("answer")
+        token, code = join.get("token"), join.get("code")
+        if (not answer or time.monotonic() >= entry["deadline"]
+                or not isinstance(token, str) or not isinstance(code, str)
+                or not secrets.compare_digest(digest(token, code),
+                    digest(urlsplit(answer["url"]).fragment, answer["code"]))):
+            await send(ws, "error", message="Invalid, used or expired invitation.")
+            return
+        # Consume before yielding. Duplicate answers cannot replace a peer.
+        del entry["answer"]
+        entry["peers"][role] = ws
+        del answer, token, code
+    else:
+        await send(ws, "error", message="Invalid consultation request.")
         return
-    name, role = join.get("room"), join.get("role")
-    token, code = join.get("token"), join.get("code", "")
-    entry = rooms.get(name) if isinstance(name, str) else None
-    if (not entry or role not in ("patient", "doctor")
-            or role not in entry["credentials"]
-            or time.monotonic() >= entry["deadline"]
-            or not isinstance(token, str) or not isinstance(code, str)
-            or not secrets.compare_digest(entry["credentials"][role], digest(token, code))):
-        await send(ws, "error", message="Invalid, used or expired invitation.")
-        return
-
-    # No await between the check and consumption of a seat.
-    del entry["credentials"][role]
-    del join, token, code
+    del join
     room = entry["peers"]
-    room[role] = ws
-    if role == "doctor":
-        entry.pop("answer", None)
-    notify_doctor()
     other = "doctor" if role == "patient" else "patient"
     try:
+        notify_doctor()
         if other in room:
             # Always prepare the responder before asking the patient for an offer.
             await send(room["doctor"], "ready")
@@ -178,26 +185,12 @@ async def retire(name, entry, leaving=None):
         return
     del rooms[name]
     notify_doctor()
-    entry["credentials"].clear()
+    entry.pop("answer", None)
     entry["timer"].cancel()
     peers = list(entry["peers"].values())
     entry["peers"].clear()
     await asyncio.gather(*(peer.close(1000, "Consultation ended")
                            for peer in peers if peer is not leaving))
-
-
-def issue(origin, lifetime=3600):
-    name = secrets.token_urlsafe(18)
-    entry = rooms[name] = dict(credentials={}, peers={}, deadline=time.monotonic()+lifetime)
-    entry["timer"] = asyncio.get_running_loop().call_later(
-        lifetime, lambda: asyncio.create_task(retire(name, entry)))
-    invitations = {}
-    for role in ("patient", "doctor"):
-        token = secrets.token_urlsafe(32)
-        code = secrets.token_hex(8) if role == "doctor" else ""
-        entry["credentials"][role] = digest(token, code)
-        invitations[role] = (f"{origin}/{role}?room={name}#{token}", code)
-    return invitations
 
 
 async def main(args):
@@ -214,7 +207,7 @@ async def main(args):
     async with serve(signal, host, args.port, process_request=page, origins=[origin],
                      ssl=tls, max_size=65536, compression=None):
         booking_origin = origin
-        print("Book a consultation:", origin, flush=True)
+        print("Patient home:", origin, flush=True)
         print("Doctor dashboard:", origin + "/dashboard", flush=True)
         print("Private doctor dashboard code:", doctor_key, flush=True)
         await asyncio.Future()

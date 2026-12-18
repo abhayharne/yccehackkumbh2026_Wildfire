@@ -8,9 +8,9 @@ dialog{margin:auto}dialog::backdrop{background:#042a2999}
 small{display:block;color:#087263;letter-spacing:2px;font-weight:bold;margin-top:20px;font-size:12px}
 h1,h2{line-height:1.15;letter-spacing:-1px;margin:12px 0}h1{font-size:clamp(32px,5vw,44px)}
 p{color:#486462;margin:16px 0 24px}p:empty{display:none}
-button,#enter,input{display:block;width:100%;border:0;border-radius:12px;font:inherit;font-weight:600;padding:15px;margin-top:12px}
-button,#enter{cursor:pointer;text-decoration:none;text-align:center;background:#087263;color:white}
-button:hover,#enter:hover{background:#075349}
+button,input{display:block;width:100%;border:0;border-radius:12px;font:inherit;font-weight:600;padding:15px;margin-top:12px}
+button{cursor:pointer;text-decoration:none;text-align:center;background:#087263;color:white}
+button:hover:hover{background:#075349}
 input{border:1px solid #94aca8;margin-bottom:20px}
-#later,#copy{background:#e5f5ef;color:#075349}
+#later{background:#e5f5ef;color:#075349}
 [hidden]{display:none!important}

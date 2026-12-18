@@ -12,7 +12,7 @@ export function call({room, token, code, security, role, stream, status, remote,
       t.sender.transport?.state === 'connected' && t.receiver.transport?.state === 'connected');
     const data = pc.sctp?.transport?.state === 'connected' &&
       ['msg','kp'].every(k => links[k]?.readyState === 'open');
-    security('Both invitations verified · ' +
+    security('Doctor access verified · ' +
       (socket.url.startsWith('wss:') ? 'WSS' : 'Local WS') +
       ' · Media ' + (secure ? 'DTLS-SRTP' : 'pending') +
       ' · Chat and signs ' + (data ? 'DTLS' : 'pending'));
@@ -92,7 +92,9 @@ export function call({room, token, code, security, role, stream, status, remote,
     return peer;
   }
 
-  socket.onopen = () => signal({type:'join', role, room, token, code});
+  socket.onopen = () => signal(role === 'patient'
+    ? {type:'book'}
+    : {type:'join', role, room, token, code});
   // Serialize SDP and ICE work so an early candidate waits for setRemoteDescription.
   let pending = Promise.resolve();
   socket.onmessage = event => {
@@ -102,7 +104,7 @@ export function call({room, token, code, security, role, stream, status, remote,
       switch (packet.type) {
         case 'error': return fail(packet.message);
         case 'left': reset(); status('Peer left · Waiting'); return;
-        case 'waiting': security('Your invitation verified · Waiting for peer'); status('Waiting'); return;
+        case 'waiting': security('Waiting for the doctor'); status('Waiting'); return;
         case 'ready': {
           const peer = connect();
           if (role === 'patient') {
@@ -121,7 +123,7 @@ export function call({room, token, code, security, role, stream, status, remote,
       }
     }).catch(() => { if (!ended) fail('Connection setup failed. Leave and join again.'); });
   };
-  socket.onclose = () => { if (!ended) fail('Consultation closed. Request a fresh invitation.'); };
+  socket.onclose = () => { if (!ended) fail('Consultation closed.'); };
   return {
     async pauseVideo(value) {
       if (!videoSender) throw Error('No peer');

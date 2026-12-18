@@ -1,20 +1,8 @@
 const $ = id => document.getElementById(id);
-const doctor = location.pathname === '/dashboard';
 const form = document.querySelector('form');
 const popup = document.querySelector('dialog');
 let socket;
 let previous = new Set();
-
-if (doctor) {
-  $('switch').href = '/';
-  $('switch').textContent = 'Patient booking →';
-  $('tag').textContent = 'DOCTOR DASHBOARD';
-  $('title').textContent = 'Waiting room';
-  $('intro').textContent = 'Sign in and keep this tab open to receive video calls.';
-  $('access').hidden = false;
-  $('key').required = true;
-  $('submit').textContent = 'Sign in';
-}
 
 function updateQueue(waiting) {
   form.hidden = true;
@@ -42,15 +30,6 @@ function updateQueue(waiting) {
 
 $('later').onclick = () => popup.close();
 $('queue').onclick = () => popup.showModal();
-$('copy').onclick = async () => {
-  try {
-    await navigator.clipboard.writeText($('enter').href);
-    $('status').textContent = 'Private link copied.';
-  } catch {
-    $('status').textContent = 'Use the browser’s Copy link option on Open video room.';
-  }
-};
-
 form.onsubmit = event => {
   event.preventDefault();
   $('submit').disabled = true;
@@ -58,32 +37,23 @@ form.onsubmit = event => {
   const ws = socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/signal');
   let completed = false;
   ws.onopen = () => {
-    ws.send(JSON.stringify(doctor ? {type:'dashboard', key:$('key').value.trim()} : {type:'book'}));
+    ws.send(JSON.stringify({type:'dashboard', key:$('key').value.trim()}));
     $('key').value = '';
   };
   ws.onmessage = event => {
     const data = JSON.parse(event.data);
     if (data.type === 'queue') return updateQueue(data.waiting);
     completed = true;
-    if (data.type === 'booked') {
-      form.hidden = true;
-      $('intro').textContent = 'Open the room and select Join call. The doctor will see an alert when you join.';
-      $('title').textContent = 'Your link is ready';
-      $('status').textContent = '';
-      $('enter').href = data.url;
-      $('invite').hidden = false;
-    } else $('status').textContent = data.message;
+    $('status').textContent = data.message;
   };
   ws.onclose = () => {
     $('submit').disabled = false;
     if (completed) return;
-    if (doctor) {
-      updateQueue([]);
-      $('intro').textContent = 'Sign in again to receive calls.';
-      form.hidden = false;
-    }
+    updateQueue([]);
+    $('intro').textContent = 'Sign in again to receive calls.';
+    form.hidden = false;
     $('status').textContent = 'Disconnected. Please try again.';
   };
 };
 window.addEventListener('pagehide', () => socket?.close());
-window.addEventListener('pageshow', e => { if (e.persisted && doctor) location.reload(); });
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });

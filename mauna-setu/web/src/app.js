@@ -10,7 +10,13 @@ import {fromWire} from './gloss.js';
 const $ = id => document.getElementById(id);
 const role = location.pathname === '/doctor' ? 'doctor' : 'patient';
 $('doctorCode').hidden = role !== 'doctor';
-if (role === 'patient') $('security').textContent = 'Use your private link and tap Join call. No code needed.';
+const patient = role === 'patient';
+document.body.dataset.role = role;
+if (patient) {
+  $('security').textContent = '';
+  $('room').parentElement.hidden = true;
+  $('join').lastChild.textContent = 'Start video call';
+}
 else $('join').lastChild.textContent = 'Verify and join';
 const tracker = setupTracking(role, packet=>{
   // The send time is stamped as late as possible so the doctor can measure transport delay.
@@ -22,14 +28,14 @@ const tracker = setupTracking(role, packet=>{
 });
 const other = role === 'doctor' ? 'patient' : 'doctor';
 const name = word => word[0].toUpperCase() + word.slice(1);
-const room = new URLSearchParams(location.search).get('room') ?? '';
-let token = location.hash.slice(1);
-history.replaceState(null, '', location.pathname + location.search);
-const valid = /^[a-zA-Z0-9_-]{43}$/.test(token) && /^[a-zA-Z0-9_-]{1,48}$/.test(room);
+const room = patient ? '' : new URLSearchParams(location.search).get('room') ?? '';
+let token = patient ? '' : location.hash.slice(1);
+history.replaceState(null, '', patient ? location.pathname : location.pathname + location.search);
+const valid = patient || /^[a-zA-Z0-9_-]{43}$/.test(token) && /^[a-zA-Z0-9_-]{1,48}$/.test(room);
 let stream, session, attempt = 0;
 
 document.title = name(role) + ' · MAUNA Setu';
-$('title').textContent = name(role) + ' view';
+$('title').textContent = patient ? 'Video consultation' : 'Doctor view';
 $('room').textContent = valid ? room : 'Invalid';
 $('other').textContent = name(other);
 $('join').disabled = !valid;
@@ -117,10 +123,17 @@ function status(value) {
   if (value.includes('left')) clearChat();
   $('status').textContent = value;
   document.body.dataset.state = value;
+  if (patient && (value === 'Ready' || value === 'Allow camera and mic')) {
+    $('headline').textContent = value === 'Ready' ? 'Call a doctor' : 'Allow camera and microphone';
+    $('hint').textContent = value === 'Ready'
+      ? 'You can sign or type. You don’t need to speak.'
+      : 'Choose Allow in your browser to start the call.';
+    return;
+  }
   $('headline').textContent = value === 'Ready' ? 'Ready to connect?' :
     value.includes('Waiting') ? 'Waiting for the ' + other : value;
   $('hint').textContent = value === 'Ready' ? 'Join to turn on your camera and microphone.' :
-    value.includes('Waiting') ? 'Waiting for the other participant. The video will start automatically.' :
+    value.includes('Waiting') ? 'Stay here. The video will start when the doctor answers.' :
     value === 'Connected' ? 'The remote video is starting.' : 'Setting up your call…';
 }
 
@@ -217,8 +230,10 @@ function leave(reason = '') {
   session = null;
   stream?.getTracks().forEach(track => track.stop());
   stream = $('local').srcObject = null;
-  $('join').disabled = !valid || !token;
+  $('join').disabled = !patient && (!valid || !token);
+  if (patient) $('security').textContent = '';
   $('join').hidden = false;
+  if (patient) $('join').lastChild.textContent = 'Start video call';
   $('controls').hidden = true;
   clearChat();
   $('error').textContent = reason;
@@ -271,6 +286,7 @@ $('join').onclick = async () => {
   const ticket = ++attempt;
   $('error').textContent = '';
   $('join').disabled = true;
+  if (patient) $('join').lastChild.textContent = 'Starting…';
   status('Allow camera and mic');
   try {
     const media = await navigator.mediaDevices.getUserMedia({
