@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAUNA Setu | Speech check</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eff4f3;color:#112f30;font:17px/1.5 system-ui,sans-serif}
+main{max-width:650px;margin:7vh auto;padding:24px}
+header{color:#01675d;font-size:.85rem;font-weight:750;letter-spacing:.1em}
+h1{font-size:2.2rem;line-height:1.15;letter-spacing:-.04em;margin:18px 0}
+label,small{display:block;font-size:.92rem}
+select,button{font:inherit;padding:12px;border-radius:10px;width:100%;margin:6px 0 14px}
+select{background:white;border:1px solid #91afaa;color:inherit}
+button{cursor:pointer;background:#00685c;color:white;border:0;font-weight:bold}
+button:disabled{opacity:.65}button.live{background:#a22e23}
+section{background:white;border:1px solid #d4e1df;border-radius:16px;padding:20px;margin:10px 0 18px}
+#caption{font-size:1.4rem;margin:10px 0}
+small{color:#446062}
+</style></head><body>
+<main>
+<header>MAUNA SETU &nbsp; / &nbsp; LOCAL SPEECH TEST</header>
+<h1>Check an English caption</h1>
+<p>Record one short phrase. Stop when you finish speaking, or recording ends after 8 seconds.</p>
+<label for="mode">Spoken language</label>
+<select id="mode"><option value="hi">Hindi or Hinglish → English</option><option value="en">English → English</option></select>
+<small id="example"></small>
+<button id="record">Start recording</button>
+<section aria-live="polite"><header>ENGLISH CAPTION</header>
+<p id="caption">Your caption will appear here.</p>
+<small id="timing"></small></section>
+<small>Audio stays on this computer. This test doesn’t save recordings. Use fictional examples and check the wording, especially numbers and negatives.</small>
+</main>
+<script>
+const mode=document.querySelector('#mode'), button=document.querySelector('#record'),
+caption=document.querySelector('#caption'), timing=document.querySelector('#timing')
+let recording
+function example() {
+  document.querySelector('#example').textContent = mode.value==='hi' ?
+    'Try “Kya aapko chest mein pain hai?”' : 'Try “Can you hear me clearly?”'
+}
+mode.onchange=example
+example()
+function reset() {
+  button.disabled=mode.disabled=false
+  button.className=''
+  button.textContent='Start recording'
+  recording=null
+}
+button.onclick=async()=>{
+  if(recording){ recording(); return }
+  button.disabled=mode.disabled=true
+  timing.textContent=''
+  let stream
+  try {
+    stream=await navigator.mediaDevices.getUserMedia({audio:true})
+    const rec=new MediaRecorder(stream,{mimeType:'audio/webm;codecs=opus'})
+    const parts=[]
+    let timer, start
+    rec.ondataavailable=e=>parts.push(e.data)
+    recording=()=>{
+      if(rec.state!=='recording')return
+      start=performance.now()
+      clearTimeout(timer)
+      button.disabled=true
+      button.className=''
+      button.textContent='Processing…'
+      rec.stop()
+      stream.getTracks().forEach(t=>t.stop())
+    }
+    rec.onstop=async()=>{
+      clearTimeout(timer)
+      stream.getTracks().forEach(t=>t.stop())
+      if(start===undefined){caption.textContent='Recording interrupted. Please retry.';reset();return}
+      try {
+        const response=await fetch('/'+mode.value,{method:'POST',headers:{'X-Mauna':'1'},
+          body:new Blob(parts,{type:'audio/webm'})})
+        const result=await response.json()
+        if(!response.ok)throw Error(result.error||'Request failed.')
+        caption.textContent=result.text||'No words detected.'
+        timing.textContent='Stop to reply '+Math.round(performance.now()-start)+' ms · Model '+
+          result.inference_ms+' ms · Audio '+result.audio_s+' s'
+      } catch(e){ caption.textContent=e.message }
+      finally{reset()}
+    }
+    rec.start()
+    timer=setTimeout(recording,8000)
+    caption.textContent='Listening…'
+    button.textContent='Stop and translate'
+    button.className='live'
+    button.disabled=false
+  }catch(e){
+    stream?.getTracks().forEach(t=>t.stop())
+    caption.textContent='Check microphone access in Chrome or Edge. '+e.message
+    reset()
+  }
+}
+</script></body></html>
