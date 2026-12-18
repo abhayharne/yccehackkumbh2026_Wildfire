@@ -3,10 +3,12 @@ const $ = id=>document.getElementById(id);
 // Review commands travel only to localhost. Only a matching approval can cross WebRTC.
 export function setupReview(role,share) {
   const patient=role==='patient';
-  const practice=patient && new URLSearchParams(location.search).get('practice')==='1';
+  const wordMode=document.body.dataset.words==='true';
+  const phraseMode=document.body.dataset.phrases==='true';
+  const practice=patient && !wordMode && !phraseMode && new URLSearchParams(location.search).get('practice')==='1';
   let peer, socket, pending, requested, demoSocket, timer;
   $('practice').hidden=!practice;
-  $('reviewSettings').hidden=!patient || practice;
+  $('reviewSettings').hidden=!patient || practice || (wordMode && !phraseMode);
   if (practice) {
     $('trackingTools').hidden=true;
     $('trackTitle').textContent='Sentence review';
@@ -42,8 +44,13 @@ export function setupReview(role,share) {
     $('sampleKey').disabled=true;
     $('reviewStatus').textContent='';
     $('draft').hidden=false;
-    $('reviewTitle').textContent=packet.practice?'Practice · Sample signs only':'Private draft · Check the meaning';
-    $('gloss').textContent=packet.words.map(w=>w.gloss+(w.picked?' (chosen)':' '+Math.round(w.score*100)+'%')).join(' · ');
+    $('reviewTitle').textContent=packet.wordTest?'Single word · Private preview':packet.practice?'Practice · Sample signs only':'Private draft · Check the meaning';
+    $('gloss').textContent=packet.wordTest?'Top prediction · '+packet.words[0].gloss:
+      packet.words.map(w=>w.gloss+(w.picked?' (chosen)':' '+Math.round(w.score*100)+'%')).join(' · ');
+    if (packet.phraseTest) {
+      $('reviewTitle').textContent='Private phrase · Check the meaning';
+      $('gloss').textContent=packet.words.map(w=>w.gloss).join(' → ');
+    }
     $('sentence').textContent=packet.text || '';
     const signals=(packet.cues||[]).map(c=>({NEG:'Head shake',NOD:'Nod',QUESTION:'Raised eyebrows'})[c]);
     if (packet.location) signals.push('Location: '+packet.location);
@@ -55,19 +62,31 @@ export function setupReview(role,share) {
     $('arm').disabled=false;
     $('gate').textContent=packet.reason || (packet.high?'Check the clinical details and any negation before sending.':
       'Check the sentence before sending.');
+    let choices=$('choices');
+    if (packet.phraseTest && packet.words.some(w=>w.options?.length)) {
+      const details=document.createElement('details');
+      const title=document.createElement('summary');
+      title.textContent='Correct a sign';
+      details.open=packet.action==='retry';
+      details.append(title);
+      choices.append(details);
+      choices=details;
+    }
     packet.words.forEach((w,i)=>{
-      if (!w.options?.length || (w.score>=.80 && w.gloss!=='UNKNOWN')) return;
+      if (!w.options?.length || (!packet.phraseTest && w.score>=.80 && w.gloss!=='UNKNOWN')) return;
       const group=document.createElement('div');
       const label=document.createElement('strong');
-      label.textContent='Sign '+(i+1);
+      label.textContent=packet.wordTest?'Your choices':'Sign '+(i+1);
       group.append(label);
       w.options.forEach((choice,j)=>{
         const button=document.createElement('button');
-        button.textContent=choice.gloss+' '+Math.round(choice.score*100)+'%';
+        button.textContent=choice.gloss+(packet.wordTest || packet.phraseTest?'':' '+Math.round(choice.score*100)+'%');
+        if (packet.phraseTest) button.setAttribute('aria-pressed',String(choice.gloss===w.gloss));
+        if (packet.wordTest) button.setAttribute('aria-pressed',String(choice.gloss===packet.text));
         button.onclick=()=>command('choose',{word:i,option:j});
         group.append(button);
       });
-      $('choices').append(group);
+      choices.append(group);
     });
     if (packet.meanings?.length) {
       const group=document.createElement('div');

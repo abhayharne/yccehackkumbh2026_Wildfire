@@ -16,3 +16,4 @@ models/
 *.onnx.part
 *.pdparams
 .venv-ml/
+data/external/

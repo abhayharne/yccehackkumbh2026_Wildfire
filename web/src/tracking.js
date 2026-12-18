@@ -5,6 +5,8 @@ const $ = id=>document.getElementById(id);
 
 export function setupTracking(role,share) {
   const patient = role==='patient';
+  const wordMode=document.body.dataset.words==='true';
+  const phraseMode=document.body.dataset.phrases==='true';
   let channel, local, cancel, generation=0, last=-1, expire, retry, active=false;
   const canvas = $('skeleton');
   const note = $('trackNote');
@@ -15,6 +17,22 @@ export function setupTracking(role,share) {
     'Tracking shares body, hand and face points. Skeleton only keeps your camera on locally.':
     'The patient can share movement with or without camera video.';
   const review=setupReview(role,share);
+  if (phraseMode && patient) {
+    $('trackTitle').textContent='Sign a phrase';
+    $('trackDescription').textContent='Start tracking to share movement points. Sign up to five signs together. Lower both hands out of view for 1.1 seconds or select Finish phrase. Check the whole sentence once.';
+  } else if (wordMode && patient) {
+    $('trackTitle').textContent='Sign one word';
+    $('trackDescription').textContent='Start tracking to share movement points. Sign for 1–2 seconds, then lower both hands out of view. Only the word you confirm goes to chat.';
+  }
+  function preview(packet) {
+    $('phraseCapture').hidden=!packet?.active;
+    $('trail').textContent=packet?.active ? (packet.trail.join(' → ') || 'Reading motion…') : '';
+  }
+  function captureCommand(type) {
+    if (phraseMode && local?.readyState===WebSocket.OPEN) local.send(JSON.stringify({type}));
+  }
+  $('finishPhrase').onclick=()=>captureCommand('finish');
+  $('clearPhrase').onclick=()=>captureCommand('clear');
   function updateButton() {
     const resume = $('pauseVideo').getAttribute('aria-pressed')==='true';
     $('pauseVideo').disabled=channel?.readyState!=='open' || (!resume && !cancel);
@@ -42,7 +60,7 @@ export function setupTracking(role,share) {
   }
   function connectLocal() {
     if (!active) return;
-    const socket=local=new WebSocket('ws://127.0.0.1:8000/ws');
+    const socket=local=new WebSocket(wordMode?'ws://'+location.host+'/words':'ws://127.0.0.1:8000/ws');
     $('localState').textContent='Connecting to local receiver';
     socket.onmessage=e=>{
       if (socket!==local || !active) return;
@@ -52,7 +70,14 @@ export function setupTracking(role,share) {
         $('localState').textContent='Recognition active · Lower both hands to finish';
       } else {
         const packet=JSON.parse(e.data);
-        if (packet.type==='cues') {
+        if (packet.type==='wordStatus') {
+          $('localState').textContent=packet.message;
+          if (phraseMode) preview(packet);
+        } else if (packet.type==='draft' && packet.phraseTest) {
+          preview();
+          $('localState').textContent='Phrase complete. Tracking resumes after sending or discarding.';
+          review.incoming(packet,socket);
+        } else if (packet.type==='cues') {
           const info=packet.calibrated?'Eyebrows calibrated':'Keep a neutral face for 3 seconds';
           $('cueState').textContent=[info,...packet.active].join(' / ');
         } else review.incoming(packet,socket);
@@ -60,6 +85,7 @@ export function setupTracking(role,share) {
     };
     socket.onclose=()=>{
       if(socket!==local || !active) return;
+      preview();
       review.reset();
       $('localState').textContent='Local receiver offline · Retrying';
       retry=setTimeout(connectLocal,3000);
@@ -81,6 +107,7 @@ export function setupTracking(role,share) {
     local=null;
     button.textContent='Start tracking';
     $('localState').textContent='';
+    preview();
     review.reset();
     clear();
   }
@@ -106,6 +133,8 @@ export function setupTracking(role,share) {
   clear();
   return {stop, updateButton, setPeer(next) {
     if (review.setPeer(next) && local) {
+      preview();
+      $('localState').textContent='';
       local.close();
       local=null;
       clearTimeout(retry);

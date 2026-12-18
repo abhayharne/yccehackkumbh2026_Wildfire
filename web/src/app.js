@@ -3,6 +3,18 @@ import {call} from './webrtc.js';
 
 const $ = id => document.getElementById(id);
 const role = location.pathname === '/doctor' ? 'doctor' : 'patient';
+const wordMode = document.body.dataset.words==='true';
+const viewer = wordMode && role==='doctor';
+if (wordMode) {
+  document.body.dataset.role=role;
+  document.querySelector('.tag').textContent=document.body.dataset.phrases?'Clinical phrase test':'Single-word test';
+  $('mic').hidden=true;
+  if (viewer) {
+    $('join').textContent='Join as viewer';
+    $('cam').hidden=true;
+    $('remote').muted=true;
+  }
+}
 const tracker = setupTracking(role, packet=>{
   const bytes=new TextEncoder().encode(JSON.stringify(packet));
   if (!session?.send(bytes)) return false;
@@ -30,7 +42,10 @@ function status(value) {
   document.body.dataset.state = value;
   $('headline').textContent = value === 'Ready' ? 'Ready to connect?' :
     value.includes('Waiting') ? 'Waiting for the ' + other : value;
-  $('hint').textContent = value === 'Ready' ? 'Join to turn on your camera and microphone.' :
+  const welcome = viewer ? 'Receive patient messages. No camera or mic needed.' :
+    wordMode ? 'Join with your camera, then start tracking below. Your microphone stays off.' :
+    'Join to turn on your camera and microphone.';
+  $('hint').textContent = value === 'Ready' ? welcome :
     value.includes('Waiting') ? 'Keep this tab open while they join the same room.' :
     value === 'Connected' ? 'The remote video is starting.' : 'Setting up your call…';
 }
@@ -60,7 +75,7 @@ function remote(media) {
 $('resume').onclick = async () => { await $('remote').play(); $('resume').hidden = true; };
 
 function showApproved(packet,mine=false) {
-  bubble(packet.text,mine,packet.practice?'Practice example':'Patient confirmed');
+  bubble(packet.text,mine,packet.wordTest?'Confirmed word · Test':packet.practice?'Practice example':'Patient confirmed');
   if (!mine) {
     const areas={HEAD:[32,6],EYE:[32,13],EAR:[42,13],THROAT:[32,24],CHEST:[32,37],
       STOMACH:[32,51],BACK:[32,44],LEG:[40,82],HAND:[6,56],TOOTH:[32,18]};
@@ -103,6 +118,7 @@ function clearChat() {
 }
 
 function leave(reason = '') {
+  delete document.body.dataset.joined;
   attempt++;
   tracker.stop();
   $('tracking').disabled=true;
@@ -157,17 +173,18 @@ $('cam').onclick = () => {
 $('leave').onclick = () => leave();
 window.addEventListener('pagehide', () => leave());
 $('join').onclick = async () => {
-  if (!navigator.mediaDevices?.getUserMedia) return leave('Open this page on localhost for camera access.');
+  if (!viewer && !navigator.mediaDevices?.getUserMedia) return leave('Open this page on localhost for camera access.');
   const ticket = ++attempt;
   $('error').textContent = '';
   $('join').disabled = true;
-  status('Allow camera and mic');
+  status(wordMode ? (viewer?'Connecting':'Allow camera') : 'Allow camera and mic');
   try {
-    const media = await navigator.mediaDevices.getUserMedia({
-      video:{width:{ideal:960},height:{ideal:540},frameRate:{ideal:30}}, audio:true
+    const media = viewer ? new MediaStream() : await navigator.mediaDevices.getUserMedia({
+      video:{width:{ideal:960},height:{ideal:540},frameRate:{ideal:30}}, audio:!wordMode
     });
     if (ticket !== attempt) return media.getTracks().forEach(track => track.stop());
     stream = $('local').srcObject = media;
+    document.body.dataset.joined='true';
     for (const track of stream.getTracks()) track.onended = () => leave('A media device disconnected. Please rejoin.');
     $('join').hidden = true;
     $('controls').hidden = false;

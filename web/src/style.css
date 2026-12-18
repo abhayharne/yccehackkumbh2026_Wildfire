@@ -121,3 +121,20 @@ a{width:100%;margin:0}
 
 #painLocation:not([hidden]){display:flex;align-items:center;gap:10px}
 #painLocation svg{width:48px;height:78px}
+
+body[data-words] #choices button[aria-pressed=true]{background:var(--green);color:white}
+body[data-words] #localState{font-size:16px;font-weight:600;color:#104c45;margin-top:12px}
+body[data-words] #gloss{font-size:19px}
+body[data-words][data-role=doctor] .pip,body[data-words][data-role=patient] #other{display:none}
+body[data-words][data-role=patient][data-joined] .pip{inset:0;width:100%;height:100%;max-width:none;aspect-ratio:auto;border:none;border-radius:0}
+body[data-words] .pip video{object-fit:contain}
+body[data-words] #status{z-index:2}
+body[data-words] .bubble{font-size:20px}
+#phraseCapture{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:14px;background:#e6f4f2;border-radius:12px}
+#phraseCapture>div{flex:1 1 240px}
+#trail{display:block;margin-top:5px;color:#104c45;font-size:19px;overflow-wrap:anywhere}
+#phraseCapture button{min-height:42px;font-size:15px;padding:8px 14px}
+#clearPhrase{background:white;border:1px solid #819d93;color:#23443e}
+#choices summary{cursor:pointer;font-weight:600;padding:10px 0}
+#choices details>div{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0}
+body[data-phrases] #choices button[aria-pressed=true]{background:var(--green);color:white}

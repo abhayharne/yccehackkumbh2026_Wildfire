@@ -43,6 +43,10 @@ def build(tokens,cues=(),location=None):
         words.pop()
     if 'NEG' in cues and 'NOD' in cues:
         return None
+    # Keep the captured gloss order on screen, normalise only for matching.
+    pos = 1 if words[:1]==['I'] else 0
+    if len(words)>pos+1 and words[pos]=='PAIN' and words[pos+1] in BODY:
+        words[pos:pos+2] = [words[pos+1],'PAIN']
     if 'PAIN' in words and location:
         if location not in BODY:
             return None

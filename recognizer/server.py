@@ -28,6 +28,12 @@ def decode(packet):
 MODEL = Path(__file__).resolve().parents[1]/'models/signs.onnx'
 
 
+# Only explicitly supported INCLUDE labels are translated into review glosses.
+# Keep the classifier's original labels intact for dataset evaluation.
+def review_gloss(label):
+    return {'INCLUDE/HELLO': 'HELLO', 'INCLUDE/THANK YOU': 'THANK-YOU'}.get(label, label)
+
+
 async def receive(ws, classifier=None, practice=False):
     demo = practice and ws.request.path=='/practice'
     if not demo and ws.request.path!='/ws':
@@ -95,7 +101,9 @@ async def receive(ws, classifier=None, practice=False):
                 signals.clear()
                 locations.clear()
             if phrase:
-                words = [word(label,score,options) for label,score,options in phrase]
+                words = [word(review_gloss(label),score,
+                              [(review_gloss(name),value) for name,value in options])
+                         for label,score,options in phrase]
                 # Competing locations require clarification. Do not select the nearest by accident.
                 touch = next(iter(locations)) if len(locations)==1 else 'AMBIGUOUS' if locations else None
                 draft = review.start(words,signals,touch)
@@ -110,9 +118,13 @@ async def receive(ws, classifier=None, practice=False):
         pass
 
 
-def listener(port=5173, model_path=MODEL, practice=False):
+def listener(port=5173, model_path=MODEL, practice=False, phrases=False):
     classifier = None
-    if model_path and Path(model_path).is_file():
+    if phrases:
+        from .phrases import PhraseModel, receive_phrases
+        classifier = PhraseModel()
+        print('Clinical phrase capture loaded',len(classifier.labels),'signs',flush=True)
+    elif model_path and Path(model_path).is_file():
         from .segmenter import Classifier
         classifier = Classifier(model_path)
         print('Loaded sign classifier with',len(classifier.labels),'classes',flush=True)
@@ -120,6 +132,8 @@ def listener(port=5173, model_path=MODEL, practice=False):
         print('No trained sign model. Landmark transport only.',flush=True)
 
     async def handle(ws):
+        if phrases and ws.request.path=='/ws':
+            return await receive_phrases(ws,classifier)
         await receive(ws,classifier,practice)
 
     return serve(handle,'127.0.0.1',8000,compression=None,max_size=PACKET.size,

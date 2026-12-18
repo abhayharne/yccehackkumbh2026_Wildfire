@@ -39,8 +39,10 @@ TYPES = {".json":"application/json", ".mjs":"text/javascript", ".task":"applicat
 rooms = {}
 
 
-def page(connection, request):
+def page(connection, request, words=False, phrases=False):
     path = urlsplit(request.path).path
+    if words and request.path == '/words':
+        return None
     if path == "/signal":
         return None
     if path not in PAGES:
@@ -49,6 +51,9 @@ def page(connection, request):
     if not file.is_file():
         return connection.respond(HTTPStatus.NOT_FOUND, "Run python setup_tracking.py")
     body = file.read_bytes()
+    if (words or phrases) and file.suffix=='.html':
+        attrs = (b' data-words="true"' if words else b'') + (b' data-phrases="true"' if phrases else b'')
+        body = body.replace(b'<body>', b'<body'+attrs+b'>', 1)
     headers = Headers({"Content-Type": TYPES[file.suffix] + "; charset=utf-8",
                        "Content-Length": str(len(body)), "Cache-Control": "no-store",
                        "Connection": "close", "Referrer-Policy": "no-referrer",
@@ -127,20 +132,27 @@ async def bridge(local, upstream):
         await send(local, "error", message="Cannot reach the host. Check its IP and Wi-Fi.")
 
 
-async def main(args):
+async def main(args, word_handler=None, bound_socket=None):
     host = "0.0.0.0" if args.lan else "127.0.0.1"
-    port = args.port
+    port = bound_socket.getsockname()[1] if bound_socket is not None else args.port
+    address = dict(sock=bound_socket) if bound_socket is not None else dict(host=host,port=port)
     origins = [f"http://{h}:{port}" for h in ("localhost", "127.0.0.1")]
     if args.lan:
         origins.append(None)  # Second laptop's Python relay has no browser Origin.
 
     async def handle(ws):
+        if word_handler and ws.request.path == '/words':
+            return await word_handler(ws)
         if args.connect:
             await bridge(ws, f"ws://{args.connect}/signal")
         else:
             await signal(ws)
 
-    async with serve(handle, host, port, process_request=page, origins=origins,
+    def serve_page(connection, request):
+        return page(connection,request,words=word_handler is not None,
+                    phrases=getattr(args,'phrases',False))
+
+    async with serve(handle, **address, process_request=serve_page, origins=origins,
                      max_size=65536, compression=None):
         if args.lan:
             print("Private LAN demo only. Other laptop runs one of these commands:")
@@ -148,7 +160,11 @@ async def main(args):
                 if not ip.startswith("127."):
                     print(f"python signaling/server.py --connect {ip}:{port}")
         for role in ("patient", "doctor"):
-            print(f"http://127.0.0.1:{port}/{role}?room=demo", flush=True)
+            url = f"http://127.0.0.1:{port}/{role}?room=demo"
+            print(url, flush=True)
+            if word_handler and getattr(args,'open_tabs',False):
+                import webbrowser
+                webbrowser.open_new_tab(url)
         await asyncio.Future()
 
 

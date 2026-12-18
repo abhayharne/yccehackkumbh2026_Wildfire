@@ -61,7 +61,7 @@ def predict(net,inputs,batch_size):
                                for i in range(0,len(inputs),batch_size)])
 
 
-def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=False):
+def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=False,init_from=None,lr=.001):
     labels = sorted({y for _,y in train_set})
     if len(labels)<2 or not validation:
         raise ValueError('Need at least two training labels and independent validation clips')
@@ -74,7 +74,16 @@ def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=
     rng = np.random.default_rng(seed)
     ids = {name:i for i,name in enumerate(labels)}
     net = SignNet(len(labels))
-    opt = paddle.optimizer.AdamW(learning_rate=.001,parameters=net.parameters(),
+    if init_from:
+        # Reuse everything except the label head, whose size depends on the label set.
+        old = paddle.load(str(init_from))
+        own = net.state_dict()
+        keep = {k:v for k,v in old.items() if not k.startswith('head.') and k in own and tuple(own[k].shape)==tuple(v.shape)}
+        if not keep:
+            raise ValueError('Pretrained checkpoint has no compatible layers')
+        net.set_state_dict(keep)
+        print(f'Initialised {len(keep)} layers from {init_from}',flush=True)
+    opt = paddle.optimizer.AdamW(learning_rate=lr,parameters=net.parameters(),
                                   grad_clip=paddle.nn.ClipGradByGlobalNorm(2.0))
     vx = np.stack([normalize(a) for a,_ in validation])
     vy = np.array([ids[y] for _,y in validation])
@@ -117,6 +126,7 @@ def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=
     tmp = output.with_suffix('.onnx.part')
     tmp.write_bytes(model)
     os.replace(tmp,output)
+    paddle.save(net.state_dict(),str(output.with_suffix('.pdparams')))
     print('Checked ONNX output against training graph. Saved',output)
     return losses
 
@@ -127,7 +137,11 @@ def main():
     parser.add_argument('--epochs',type=int,default=20)
     parser.add_argument('--batch-size',type=int,default=32)
     parser.add_argument('--output',type=Path,default=ROOT/'models/signs.onnx')
+    parser.add_argument('--init-from',type=Path,help='Backbone checkpoint (.pdparams) saved by an earlier run')
+    parser.add_argument('--lr',type=float,default=.001,help='Use e.g. 0.0003 when fine-tuning')
     args = parser.parse_args()
+    if args.init_from and not args.init_from.exists():
+        parser.error('--init-from file not found')
     if min(args.epochs,args.batch_size)<1:
         parser.error('Epochs and batch size must be positive')
     counts = {s:sum(1 for _ in examples(DATA,s,args.include)) for s in ('train','val')}
@@ -137,7 +151,7 @@ def main():
     if args.include!='none' and not (DATA/'include/keypoints'/args.include/'train').exists():
         parser.error('Extract INCLUDE first or select --include none for clinical only.')
     sets = load(DATA,args.include)
-    train(sets['train'],sets['val'],args.output,args.epochs,args.batch_size)
+    train(sets['train'],sets['val'],args.output,args.epochs,args.batch_size,init_from=args.init_from,lr=args.lr)
 
 
 if __name__=='__main__':
