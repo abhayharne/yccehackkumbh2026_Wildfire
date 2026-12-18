@@ -1,0 +1,6 @@
+{
+  "name": "mauna-setu",
+  "private": true,
+  "scripts": { "test": "node tests/call.cjs" },
+  "devDependencies": { "playwright-core": "1.64.1" }
+}
