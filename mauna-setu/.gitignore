@@ -19,3 +19,11 @@ models/
 
 # Derived from volunteers' recordings. Share only with their consent.
 web/src/avatar/clips.json
+
+# Track reproducible download scripts and official split manifests, not video data.
+!data/include/download.py
+!data/include/splits/
+data/include/splits/*
+!data/include/splits/include_train.txt
+!data/include/splits/include_val.txt
+!data/include/splits/include_test.txt

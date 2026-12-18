@@ -63,7 +63,7 @@ def predict(net,inputs,batch_size):
                                for i in range(0,len(inputs),batch_size)])
 
 
-def fit(train_set,validation,epochs=20,batch_size=32,seed=42,featurize=normalize,augmentation=True,log=print):
+def fit(train_set,validation,epochs=20,batch_size=32,seed=42,featurize=normalize,augmentation=True,log=print,init_from=None,lr=.001):
     """Train SignNet. featurize and augmentation can be switched off for the ablation study."""
     labels = sorted({y for _,y in train_set})
     if len(labels)<2 or not validation:
@@ -76,7 +76,17 @@ def fit(train_set,validation,epochs=20,batch_size=32,seed=42,featurize=normalize
     rng = np.random.default_rng(seed)
     ids = {name:i for i,name in enumerate(labels)}
     net = SignNet(len(labels))
-    opt = paddle.optimizer.AdamW(learning_rate=.001,parameters=net.parameters(),
+    if init_from:
+        # Reuse compatible feature layers; initialise a fresh label head for the new vocabulary.
+        old = paddle.load(str(init_from))
+        own = net.state_dict()
+        keep = {k:v for k,v in old.items() if not k.startswith('head.') and k in own and tuple(own[k].shape)==tuple(v.shape)}
+        if not keep:
+            raise ValueError('Pretrained checkpoint has no compatible layers')
+        own.update(keep)
+        net.set_state_dict(own)
+        log(f'Initialised {len(keep)} layers from {init_from}',flush=True)
+    opt = paddle.optimizer.AdamW(learning_rate=lr,parameters=net.parameters(),
                                   grad_clip=paddle.nn.ClipGradByGlobalNorm(2.0))
     vx = np.stack([featurize(a) for a,_ in validation])
     vy = np.array([ids[y] for _,y in validation])
@@ -112,9 +122,10 @@ def fit(train_set,validation,epochs=20,batch_size=32,seed=42,featurize=normalize
     return dict(net=net,labels=labels,best=best,losses=losses,vx=vx,rng=rng)
 
 
-def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=False,provenance=None):
+def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=False,provenance=None,init_from=None,lr=.001):
+    import paddle
     from training.export_onnx import export, field
-    result = fit(train_set,validation,epochs,batch_size,seed)
+    result = fit(train_set,validation,epochs,batch_size,seed,init_from=init_from,lr=lr)
     net,labels,best,vx = result['net'],result['labels'],result['best'],result['vx']
     sample = np.concatenate([vx[:4],result['rng'].normal(size=(2,FRAMES,FEATURES)).astype(np.float32)])
     model = export(net,len(labels),sample)
@@ -127,6 +138,7 @@ def train(train_set,validation,output,epochs=20,batch_size=32,seed=42,synthetic=
     tmp = output.with_suffix('.onnx.part')
     tmp.write_bytes(model)
     os.replace(tmp,output)
+    paddle.save(net.state_dict(),str(output.with_suffix('.pdparams')))
     print('Checked ONNX output against training graph. Saved',output)
     return result['losses']
 
@@ -137,7 +149,13 @@ def main():
     parser.add_argument('--epochs',type=int,default=20)
     parser.add_argument('--batch-size',type=int,default=32)
     parser.add_argument('--output',type=Path,default=ROOT/'models/signs.onnx')
+    parser.add_argument('--init-from',type=Path,help='Backbone checkpoint (.pdparams) saved by an earlier run')
+    parser.add_argument('--lr',type=float,default=.001,help='Use e.g. 0.0003 when fine-tuning')
     args = parser.parse_args()
+    if args.init_from and not args.init_from.is_file():
+        parser.error('--init-from file not found')
+    if not np.isfinite(args.lr) or args.lr<=0:
+        parser.error('--lr must be finite and positive')
     if min(args.epochs,args.batch_size)<1:
         parser.error('Epochs and batch size must be positive')
     counts = {s:sum(1 for _ in examples(DATA,s,args.include)) for s in ('train','val')}
@@ -149,7 +167,8 @@ def main():
     sets = load(DATA,args.include)
     # The split definition is stored in the model so the evaluation can prove the test signer was held out.
     train(sets['train'],sets['val'],args.output,args.epochs,args.batch_size,
-          provenance=dict(splits=SPLITS,include=args.include,epochs=args.epochs))
+          provenance=dict(splits=SPLITS,include=args.include,epochs=args.epochs),
+          init_from=args.init_from,lr=args.lr)
 
 
 if __name__=='__main__':
