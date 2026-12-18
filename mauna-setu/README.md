@@ -1,5 +1,9 @@
 # MAUNA Setu | HackKumbh MED-04
 
+## Steps 6 and 7 | Movement cues and sentence review
+
+Run python run.py --practice from this folder for a labelled local demonstration with sample inputs. See [ROUND_4.md](ROUND_4.md) for the patient and doctor links, judge questions, safety rules and test commands. Run python -m recognizer.practice for a camera-free text preview. Real ISL inference still needs a trained checkpoint.
+
 ## Steps 4 and 5 | Sign recognition
 
 See [ROUND_3.md](ROUND_3.md) for the training commands, motion segmentation and judge preparation. The implementation includes a CNN, a bidirectional GRU and attention. The local receiver displays unconfirmed glosses on the patient side when a trained ONNX model is present. Real ISL training and evaluation require recorded examples. Tests use temporary synthetic patterns.

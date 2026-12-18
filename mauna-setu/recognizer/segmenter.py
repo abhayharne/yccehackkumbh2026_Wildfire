@@ -21,11 +21,15 @@ class Classifier:
         if len(self.labels)!=self.engine.get_outputs()[0].shape[-1]:
             raise ValueError('Class count mismatch')
 
-    def __call__(self,rows):
+    def ranked(self,rows):
         x = normalize(rows)[None]
         scores = self.engine.run(['probabilities'],{'features':x})[0][0]
-        index = int(scores.argmax())
-        return self.labels[index],float(scores[index])
+        if not np.isfinite(scores).all():
+            raise ValueError('Nonfinite predictions')
+        return [(self.labels[i],float(scores[i])) for i in np.argsort(-scores)[:3]]
+
+    def __call__(self,rows):
+        return self.ranked(rows)[0]
 
 
 class Segmenter:
@@ -43,10 +47,12 @@ class Segmenter:
 
     def score(self,rows):
         try:
-            name,score = self.classify(rows)
+            options = (self.classify.ranked(rows) if hasattr(self.classify,'ranked')
+                       else [self.classify(rows)])
+            name,score = options[0]
         except ValueError:
             return None
-        return (name,score) if score>=self.threshold else ('UNKNOWN',score)
+        return (name if score>=self.threshold else 'UNKNOWN',score,options)
 
     def finish(self):
         if len(self.clip)>=8:

@@ -11,7 +11,7 @@ async function start(port, ...args) {
   await Promise.race([once(proc.stdout,'data'), once(proc,'exit').then(() => {throw Error('Server startup failed')})]);
 }
 async function startReceiver() {
-  const script = "import asyncio\nfrom recognizer.server import listener\nasync def run():\n async with listener(15173,model_path=None):\n  print('ready',flush=True)\n  await asyncio.Future()\nasyncio.run(run())";
+  const script = "import asyncio\nfrom recognizer.server import listener\nasync def run():\n async with listener(15173,model_path=None,practice=True):\n  print('ready',flush=True)\n  await asyncio.Future()\nasyncio.run(run())";
   const proc=spawn(process.env.PYTHON || 'python',['-c',script],{stdio:['ignore','pipe','inherit'],windowsHide:true});
   servers.push(proc);
   await Promise.race([once(proc.stdout,'data'),once(proc,'exit').then(()=>{throw Error('Receiver failed')})]);
@@ -188,6 +188,46 @@ async function exercise() {
     await patient.click('#join');
     await patient.waitForFunction(()=>document.querySelector('#status').textContent === 'Connected');
     await Promise.all([connected(doctor),connected(patient)]);
+    await patient.click('#leave');
+    await doctor.waitForFunction(()=>document.querySelector('#send').disabled);
+    await patient.goto('http://127.0.0.1:15173/patient?room=demo&practice=1');
+    await patient.click('#join');
+    await Promise.all([connected(doctor),connected(patient)]);
+    async function example(value) {
+      await patient.selectOption('#sampleKey',value);
+      await patient.click('#sample');
+      await patient.locator('#draft').waitFor({state:'visible'});
+    }
+    await example('allergy');
+    assert.equal(await patient.innerText('#sentence'),'I have no medicine allergies.');
+    assert.equal(await doctor.locator('.bubble').count(),0);
+    await patient.click('#discard');
+    await patient.locator('#draft').waitFor({state:'hidden'});
+    assert.equal(await doctor.locator('.bubble').count(),0);
+    await example('uncertain');
+    assert.equal(await patient.locator('#choices button').count(),3);
+    assert.equal(await patient.isDisabled('#approve'),true);
+    await patient.locator('#choices button').filter({hasText:'STOMACH'}).click();
+    await patient.waitForFunction(()=>document.querySelector('#sentence').textContent==='I have stomach pain.');
+    assert.equal(await doctor.locator('.bubble').count(),0);
+    if (process.env.PREVIEW) await patient.locator('.motion').screenshot({path:'.venv/review.png'});
+    await patient.click('#approve');
+    await doctor.locator('.bubble').filter({hasText:'I have stomach pain.'}).waitFor();
+    assert.equal(await doctor.locator('.bubble').count(),1);
+    assert.match(await doctor.innerText('#painLocation'),/STOMACH/);
+    assert.match(await doctor.innerText('#log'),/Practice example/);
+    await example('clarify');
+    assert.equal(await patient.isDisabled('#approve'),true);
+    await patient.locator('#choices button').filter({hasText:'on two nights'}).click();
+    await patient.waitForFunction(()=>document.querySelector('#sentence').textContent==='I vomited on two nights.');
+    assert.equal(await doctor.locator('.bubble').count(),1);
+    await patient.click('#discard');
+    await patient.locator('#draft').waitFor({state:'hidden'});
+    await example('headache');
+    await doctor.click('#leave');
+    await patient.locator('#draft').waitFor({state:'hidden'});
+    assert.equal(await patient.locator('#sentence').textContent(),'');
+    console.log('PASS: practice draft, discard, Top-3 correction, explicit confirmation, location and disconnect cleanup');
     assert.deepEqual(errors,[]);
     console.log('PASS: mute, video toggle, device release, peer departure and rejoin');
   } finally {

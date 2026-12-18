@@ -28,7 +28,7 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 PAGES = {"/": "index.html", "/patient": "index.html", "/doctor": "index.html",
          "/src/app.js": "src/app.js", "/src/webrtc.js": "src/webrtc.js",
          "/src/style.css": "src/style.css"}
-for item in ('holistic.js','tracking.js','skeleton.js','layout.json'):
+for item in ('review.js','holistic.js','tracking.js','skeleton.js','layout.json'):
     PAGES['/src/' + item] = 'src/' + item
 for item in ('vision_bundle.mjs','holistic_landmarker.task','wasm/vision_wasm_internal.js',
              'wasm/vision_wasm_internal.wasm','wasm/vision_wasm_nosimd_internal.js',

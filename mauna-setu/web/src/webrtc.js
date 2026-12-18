@@ -1,5 +1,5 @@
 // One patient initiates every negotiation. The doctor only answers.
-export function call({room, role, stream, status, remote, message, channels, fail}) {
+export function call({room, role, stream, status, remote, message, approved, channels, fail}) {
   const socket = new WebSocket('ws://' + location.host + '/signal');
   let pc, videoSender, paused = false, ended = false;
   const links = {};
@@ -10,7 +10,17 @@ export function call({room, role, stream, status, remote, message, channels, fai
     if (!['kp', 'msg', 'ping'].includes(label) || links[label]) return channel.close();
     links[label] = channel;
     if (label === 'kp') channel.binaryType = 'arraybuffer';
+    if (label === 'msg') channel.binaryType = 'arraybuffer';
     if (label === 'msg') channel.onmessage = e => {
+      if (channel !== links.msg) return;
+      if (e.data instanceof ArrayBuffer && role==='doctor' && e.data.byteLength<=2048) {
+        try {
+          const packet=JSON.parse(new TextDecoder().decode(e.data));
+          if (packet.type==='approved' && typeof packet.text==='string' && packet.text.length<=500)
+            approved(packet);
+        } catch { /* Ignore invalid structured messages. */ }
+        return;
+      }
       if (typeof e.data === 'string' && e.data.length <= 1000) message(e.data);
     };
     channel.onopen = channel.onclose = () => {

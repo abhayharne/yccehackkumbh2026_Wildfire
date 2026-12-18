@@ -3,7 +3,12 @@ import {call} from './webrtc.js';
 
 const $ = id => document.getElementById(id);
 const role = location.pathname === '/doctor' ? 'doctor' : 'patient';
-const tracker = setupTracking(role);
+const tracker = setupTracking(role, packet=>{
+  const bytes=new TextEncoder().encode(JSON.stringify(packet));
+  if (!session?.send(bytes)) return false;
+  showApproved(packet,true);
+  return true;
+});
 const other = role === 'doctor' ? 'patient' : 'doctor';
 const name = word => word[0].toUpperCase() + word.slice(1);
 const room = new URLSearchParams(location.search).get('room') ?? 'demo';
@@ -37,6 +42,7 @@ function showChannels(links) {
     $(key).title = key + (open ? ' open' : ' closed');
   }
   tracker.setChannel(links.kp);
+  tracker.setPeer(links.msg);
 
   const online = links.msg?.readyState === 'open';
   $('text').disabled = $('send').disabled = !online;
@@ -53,12 +59,28 @@ function remote(media) {
 }
 $('resume').onclick = async () => { await $('remote').play(); $('resume').hidden = true; };
 
-function bubble(text, mine = false) {
+function showApproved(packet,mine=false) {
+  bubble(packet.text,mine,packet.practice?'Practice example':'Patient confirmed');
+  if (!mine) {
+    const areas={HEAD:[32,6],EYE:[32,13],EAR:[42,13],THROAT:[32,24],CHEST:[32,37],
+      STOMACH:[32,51],BACK:[32,44],LEG:[40,82],HAND:[6,56],TOOTH:[32,18]};
+    const point=Object.hasOwn(areas,packet.location) && areas[packet.location];
+    $('painLocation').hidden=!point;
+    $('painText').textContent='';
+    if (point) {
+      $('painText').textContent=(packet.practice?'Practice / ':'')+'Pain location / '+packet.location;
+      $('painDot').setAttribute('cx',point[0]);
+      $('painDot').setAttribute('cy',point[1]);
+    }
+  }
+}
+
+function bubble(text, mine = false, label='') {
   $('empty').hidden = true;
   const div = document.createElement('div');
   div.className = mine ? 'bubble mine' : 'bubble';
   const by = document.createElement('strong');
-  by.textContent = mine ? 'You' : name(other);
+  by.textContent = label || (mine ? 'You' : name(other));
   div.append(by, document.createTextNode(text));
   $('log').append(div);
   div.scrollIntoView({block:'nearest'});
@@ -73,6 +95,8 @@ $('composer').onsubmit = e => {
 };
 
 function clearChat() {
+  $('painLocation').hidden=true;
+  $('painText').textContent='';
   $('log').replaceChildren();
   $('empty').hidden = false;
   $('text').value = '';
@@ -152,7 +176,7 @@ $('join').onclick = async () => {
     $('mic').lastElementChild.textContent = 'Mute';
     $('cam').lastElementChild.textContent = 'Stop video';
     status('Connecting');
-    session = call({room, role, stream, status, remote, message:bubble, channels:showChannels, fail:leave});
+    session = call({room, role, stream, status, remote, message:bubble, approved:showApproved, channels:showChannels, fail:leave});
   } catch (err) {
     if (ticket === attempt) leave(err.name === 'NotAllowedError' ?
       'Camera or microphone access denied. Allow both in site settings and retry.' :

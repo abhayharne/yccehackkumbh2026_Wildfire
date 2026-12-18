@@ -1,8 +1,9 @@
+import {setupReview} from './review.js';
 import {openDetector, observe, unpack, words} from './holistic.js';
 import {render} from './skeleton.js';
 const $ = id=>document.getElementById(id);
 
-export function setupTracking(role) {
+export function setupTracking(role,share) {
   const patient = role==='patient';
   let channel, local, cancel, generation=0, last=-1, expire, retry, active=false;
   const canvas = $('skeleton');
@@ -13,6 +14,7 @@ export function setupTracking(role) {
   $('trackDescription').textContent=patient?
     'Tracking shares body, hand and face points. Skeleton only keeps your camera on locally.':
     'The patient can share movement with or without camera video.';
+  const review=setupReview(role,share);
   function updateButton() {
     const resume = $('pauseVideo').getAttribute('aria-pressed')==='true';
     $('pauseVideo').disabled=channel?.readyState!=='open' || (!resume && !cancel);
@@ -50,14 +52,15 @@ export function setupTracking(role) {
         $('localState').textContent='Recognition active · Lower both hands to finish';
       } else {
         const packet=JSON.parse(e.data);
-        if (packet.type!=='draft') return;
-        $('gloss').textContent=packet.words.map(w=>w.gloss+' '+Math.round(w.score*100)+'%').join('  ·  ');
-        $('draft').hidden=false;
+        if (packet.type==='cues') {
+          const info=packet.calibrated?'Eyebrows calibrated':'Keep a neutral face for 3 seconds';
+          $('cueState').textContent=[info,...packet.active].join(' / ');
+        } else review.incoming(packet,socket);
       }
     };
     socket.onclose=()=>{
       if(socket!==local || !active) return;
-      $('draft').hidden=true;
+      review.reset();
       $('localState').textContent='Local receiver offline · Retrying';
       retry=setTimeout(connectLocal,3000);
     };
@@ -78,8 +81,7 @@ export function setupTracking(role) {
     local=null;
     button.textContent='Start tracking';
     $('localState').textContent='';
-    $('gloss').textContent='';
-    $('draft').hidden=true;
+    review.reset();
     clear();
   }
   function failed(error) {
@@ -102,7 +104,15 @@ export function setupTracking(role) {
     } catch(e) { if (token===generation) failed(e); }
   };
   clear();
-  return {stop, updateButton, setChannel(next) {
+  return {stop, updateButton, setPeer(next) {
+    if (review.setPeer(next) && local) {
+      local.close();
+      local=null;
+      clearTimeout(retry);
+      if (active && next) connectLocal();
+    }
+    if (next && active && cancel && !local) connectLocal();
+  }, setChannel(next) {
     if (channel===next) return updateButton();
     if(channel) channel.onmessage=null;
     channel=next;
