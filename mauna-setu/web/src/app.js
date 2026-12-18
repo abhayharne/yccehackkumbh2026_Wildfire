@@ -297,3 +297,18 @@ $('join').onclick = async () => {
 };
 status('Ready');
 showChannels({});
+
+// Only a deliberate Answer click in this tab can start media automatically.
+if (role === 'doctor' && valid) {
+  const key = 'answer:' + room;
+  const saved = sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  if (saved) {
+    const answer = JSON.parse(saved);
+    if (answer.token === token && answer.expires > Date.now()) {
+      $('doctorCode').hidden = true;
+      $('code').value = answer.code;
+      $('join').onclick();
+    }
+  }
+}

@@ -39,6 +39,28 @@ class Security(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.join("doctor"))[1], "waiting")
         self.assertEqual((await self.join("patient"))[1], "ready")
 
+    async def test_appointment(self):
+        server.booking_origin = self.origin
+        self.addCleanup(setattr, server, "booking_origin", None)
+        async with connect(self.url, origin=self.origin) as bad:
+            await bad.send(json.dumps(dict(type="dashboard", key="invalid")))
+            self.assertEqual(json.loads(await bad.recv())["type"], "error")
+        async with connect(self.url, origin=self.origin) as desk:
+            await desk.send(json.dumps(dict(type="dashboard", key=server.doctor_key)))
+            self.assertEqual(json.loads(await desk.recv())["waiting"], [])
+            async with connect(self.url, origin=self.origin) as book:
+                await book.send('{"type":"book"}')
+                result = json.loads(await book.recv())
+                self.assertEqual(set(result), {"type", "url"})
+                self.invites["patient"] = (result["url"], "")
+            patient, state = await self.join("patient")
+            self.assertEqual(state, "waiting")
+            answer, = json.loads(await asyncio.wait_for(desk.recv(), 2))["waiting"]
+            self.invites["doctor"] = answer["url"], answer["code"]
+            self.assertEqual((await self.join("doctor"))[1], "ready")
+            self.assertEqual(json.loads(await patient.recv())["type"], "ready")
+            self.assertEqual(json.loads(await desk.recv())["waiting"], [])
+
     async def test_origin(self):
         with self.assertRaises(InvalidStatus):
             await connect(self.url, origin="https://invalid.example")

@@ -27,7 +27,8 @@ class IgnoreEmptyConnections(logging.Filter):
 
 logging.getLogger("websockets.server").addFilter(IgnoreEmptyConnections())
 WEB = Path(__file__).resolve().parents[1] / "web"
-PAGES = {"/": "index.html", "/patient": "index.html", "/doctor": "index.html",
+PAGES = {"/": "appointments.html", "/dashboard": "appointments.html",
+         "/src/appointments.js": "src/appointments.js", "/src/appointments.css": "src/appointments.css", "/patient": "index.html", "/doctor": "index.html",
          "/src/app.js": "src/app.js", "/src/webrtc.js": "src/webrtc.js",
          "/src/style.css": "src/style.css"}
 for item in ('review.js','holistic.js','tracking.js','skeleton.js','layout.json','gloss.js','protocol.js',
@@ -40,6 +41,42 @@ for item in ('vision_bundle.mjs','holistic_landmarker.task','wasm/vision_wasm_in
 TYPES = {".json":"application/json", ".mjs":"text/javascript", ".task":"application/octet-stream",
          ".wasm":"application/wasm", ".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
 rooms = {}
+dashboards = set()
+doctor_key = secrets.token_hex(16)
+booking_origin = None
+
+
+def notify_doctor():
+    waiting = [entry["answer"] for entry in rooms.values()
+               if "answer" in entry and "patient" in entry["peers"]]
+    if dashboards:
+        from websockets.asyncio.server import broadcast
+        broadcast(dashboards, json.dumps({"type": "queue", "waiting": waiting}))
+
+
+async def dashboard(ws, key):
+    if not isinstance(key, str) or not secrets.compare_digest(key.encode(), doctor_key.encode()):
+        await send(ws, "error", message="Incorrect dashboard code.")
+        return
+    dashboards.add(ws)
+    try:
+        notify_doctor()
+        await ws.wait_closed()
+    finally:
+        dashboards.discard(ws)
+
+
+async def book(ws):
+    if not booking_origin or len(rooms) >= 32:
+        await send(ws, "error", message="Bookings unavailable. Try again later.")
+        return
+    invites = issue(booking_origin)
+    patient, _ = invites["patient"]
+    doctor, code = invites["doctor"]
+    name = urlsplit(patient).query.removeprefix("room=")
+    rooms[name]["answer"] = dict(room=name, url=doctor, code=code)
+    await send(ws, "booked", url=patient)
+
 
 
 def page(connection, request):
@@ -72,7 +109,13 @@ async def signal(ws):
         join = json.loads(await asyncio.wait_for(ws.recv(), 15))
     except (ValueError, RecursionError, TimeoutError, ConnectionClosed):
         return
-    if not isinstance(join, dict) or join.get("type") != "join":
+    if not isinstance(join, dict):
+        return
+    if join.get("type") == "book":
+        return await book(ws)
+    if join.get("type") == "dashboard":
+        return await dashboard(ws, join.get("key"))
+    if join.get("type") != "join":
         return
     name, role = join.get("room"), join.get("role")
     token, code = join.get("token"), join.get("code", "")
@@ -90,6 +133,9 @@ async def signal(ws):
     del join, token, code
     room = entry["peers"]
     room[role] = ws
+    if role == "doctor":
+        entry.pop("answer", None)
+    notify_doctor()
     other = "doctor" if role == "patient" else "patient"
     try:
         if other in room:
@@ -131,6 +177,7 @@ async def retire(name, entry, leaving=None):
     if rooms.get(name) is not entry:
         return
     del rooms[name]
+    notify_doctor()
     entry["credentials"].clear()
     entry["timer"].cancel()
     peers = list(entry["peers"].values())
@@ -154,6 +201,7 @@ def issue(origin, lifetime=3600):
 
 
 async def main(args):
+    global booking_origin
     tls = None
     if args.origin:
         if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(:[0-9]+)?", args.origin):
@@ -165,10 +213,11 @@ async def main(args):
     host = "0.0.0.0" if tls else "127.0.0.1"
     async with serve(signal, host, args.port, process_request=page, origins=[origin],
                      ssl=tls, max_size=65536, compression=None):
-        for role, (url, code) in issue(origin).items():
-            print(role, url, f"Doctor verification code {code}" if code else "", flush=True)
-        while rooms:
-            await asyncio.sleep(1)
+        booking_origin = origin
+        print("Book a consultation:", origin, flush=True)
+        print("Doctor dashboard:", origin + "/dashboard", flush=True)
+        print("Private doctor dashboard code:", doctor_key, flush=True)
+        await asyncio.Future()
 
 
 if __name__ == "__main__":
