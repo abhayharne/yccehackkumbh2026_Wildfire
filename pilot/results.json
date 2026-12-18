@@ -1,0 +1,99 @@
+{
+  "pain_holdouts": [
+    {
+      "file": "pain.mp4",
+      "expected": "PAIN",
+      "predicted": "FEVER",
+      "correct": false,
+      "stream": [
+        "FEVER"
+      ],
+      "active_frames": 30,
+      "frames": 64,
+      "hand_frames": 28
+    },
+    {
+      "file": "pain2.mp4",
+      "expected": "PAIN",
+      "predicted": "FEVER",
+      "correct": false,
+      "stream": [],
+      "active_frames": 36,
+      "frames": 60,
+      "hand_frames": 35
+    }
+  ],
+  "training_replay": [
+    {
+      "file": "allery.mp4",
+      "expected": "ALLERGY",
+      "predicted": "ALLERGY",
+      "correct": true,
+      "stream": [
+        "ALLERGY"
+      ],
+      "active_frames": 63,
+      "frames": 99,
+      "hand_frames": 63
+    },
+    {
+      "file": "cold.mp4",
+      "expected": "COLD_UNVERIFIED",
+      "predicted": "COLD_UNVERIFIED",
+      "correct": true,
+      "stream": [
+        "COLD_UNVERIFIED"
+      ],
+      "active_frames": 40,
+      "frames": 89,
+      "hand_frames": 40
+    },
+    {
+      "file": "fever.mp4",
+      "expected": "FEVER",
+      "predicted": "FEVER",
+      "correct": true,
+      "stream": [
+        "FEVER",
+        "FEVER"
+      ],
+      "active_frames": 59,
+      "frames": 157,
+      "hand_frames": 59
+    },
+    {
+      "file": "head.mp4",
+      "expected": "HEAD",
+      "predicted": "HEAD",
+      "correct": true,
+      "stream": [
+        "HEAD"
+      ],
+      "active_frames": 41,
+      "frames": 101,
+      "hand_frames": 33
+    },
+    {
+      "file": "pain.mp4",
+      "expected": "PAIN",
+      "predicted": "PAIN",
+      "correct": true,
+      "stream": [
+        "PAIN"
+      ],
+      "active_frames": 30,
+      "frames": 64,
+      "hand_frames": 28
+    },
+    {
+      "file": "pain2.mp4",
+      "expected": "PAIN",
+      "predicted": "PAIN",
+      "correct": true,
+      "stream": [],
+      "active_frames": 36,
+      "frames": 60,
+      "hand_frames": 35
+    }
+  ]
+}

@@ -27,8 +27,10 @@ def examples(base,split,include='include50'):
                 raise ValueError(f'Unexpected clinical label {label}')
             yield path,label
     if include!='none':
-        for path in sorted((base/'include/keypoints'/include/split).rglob('*.npy')):
-            label = re.sub(r'^\d+\.\s*','',path.parent.name).strip().upper()
+        split_root = base/'include/keypoints'/include/split
+        for path in sorted(split_root.rglob('*.npy')):
+            category = path.relative_to(split_root).parts[1]
+            label = re.sub(r'^\d+\.\s*','',category).strip().upper()
             # Keep the source explicit until a signer verifies cross-dataset equivalences.
             yield path,'INCLUDE/'+label
 

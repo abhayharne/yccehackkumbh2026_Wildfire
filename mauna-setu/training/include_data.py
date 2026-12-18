@@ -15,7 +15,7 @@ ZENODO = 'https://zenodo.org/api/records/4010759'
 
 def safe_path(line):
     path = PurePosixPath(line.strip().replace(chr(92),'/'))
-    if (path.is_absolute() or len(path.parts)!=3 or '..' in path.parts or ':' in str(path)
+    if (path.is_absolute() or len(path.parts)<3 or '..' in path.parts or ':' in str(path)
             or path.suffix.lower() not in ('.mov','.mp4','.avi','.mkv','.m4v')):
         raise ValueError('Unexpected official video path '+str(path))
     return path
@@ -48,13 +48,14 @@ def unpack(archive,needed,root):
     # Never use an archive-supplied path to write outside the official manifest.
     lookup = {str(p).casefold():p for p in needed}
     short = {str(PurePosixPath(*p.parts[-2:])).casefold():p for p in needed}
+    depths = sorted({len(p.parts) for p in needed}, reverse=True)
     with zipfile.ZipFile(archive) as z:
         for item in z.infolist():
             if item.is_dir():
                 continue
             parts = PurePosixPath(item.filename.replace(chr(92),'/')).parts
-            key = '/'.join(parts[-3:]).casefold()
-            path = lookup.get(key)
+            path = next((lookup[key] for depth in depths
+                         if (key := '/'.join(parts[-depth:]).casefold()) in lookup), None)
             if not path and len(parts)>=2:
                 path = short.get('/'.join(parts[-2:]).casefold())
             if path not in needed:
