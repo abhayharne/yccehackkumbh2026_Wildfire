@@ -1,6 +1,10 @@
 # MAUNA Setu | HackKumbh MED-04
 
-## Start here for Steps 2 and 3
+## Steps 4 and 5 | Sign recognition
+
+See [ROUND_3.md](ROUND_3.md) for the training commands, motion segmentation and judge preparation. The implementation includes a CNN, a bidirectional GRU and attention. The local receiver displays unconfirmed glosses on the patient side when a trained ONNX model is present. Real ISL training and evaluation require recorded examples. Tests use temporary synthetic patterns.
+
+## Steps 2 and 3 | Capture and data collection
 
 See [ROUND_2.md](ROUND_2.md) for tracking, recording, dataset import, tests and judge questions. Run `python run.py` inside this folder to launch the current build. The first run needs internet for the model. Use `python setup_recording.py` for the separate capture environment.
 

@@ -103,3 +103,6 @@ a{width:100%;margin:0}
 #pauseVideo{color:#164e48;background:#e2f3ef}
 #pauseVideo[aria-pressed=true]{background:#ffdfbd;color:#633b14}
 @media(max-width:700px){.motion{flex-direction:column;align-items:stretch;gap:12px}#skeleton{width:100%;max-width:none}}
+
+#draft{background:#fff4dc;color:#60430a;border-radius:12px;padding:12px;margin-top:10px}
+#draft p{margin-top:6px;color:inherit;font-weight:600;overflow-wrap:anywhere}

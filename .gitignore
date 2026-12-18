@@ -10,3 +10,9 @@ data/include/*
 web/vendor/
 data/phrases/
 .venv-record/
+
+models/
+*.onnx
+*.onnx.part
+*.pdparams
+.venv-ml/
