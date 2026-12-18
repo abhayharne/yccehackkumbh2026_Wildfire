@@ -1,5 +1,24 @@
 # MAUNA Setu | HackKumbh MED-04
 
+## Side-by-side call demo
+
+From `mauna-setu`, run the following commands in a Python environment.
+
+    python -m pip install -r requirements.txt
+    python demo_server.py
+
+Open [the local demo](http://127.0.0.1:5198/) in one browser tab. The patient requests a call and the doctor answers automatically. Use **Restart demo** to repeat the flow. To use a different port, run `python demo_server.py --port 5200` and open the URL printed in the terminal. Stop the server with Ctrl+C.
+
+| View | What to try |
+| --- | --- |
+| Video call | Watch the two test streams and check both WebRTC transport indicators. |
+| Chat | Send text from either side and check that it reaches the other view. |
+| Captions & signs | Type in the doctor panel and choose **Show to patient**. Check the patient's recent captions and sign words. |
+| Movement | Compare sample hand and body coordinates on both sides. Toggle **Skeleton only** to pause the patient's outgoing video. |
+| Latency | Check clock synchronization, inspect the measured samples and download a CSV. |
+
+This separate loopback process uses synthetic video, silent audio and sample coordinates. It blocks device access, skips the local recognizer and excludes recorded avatar clips. It demonstrates real WebRTC connections, data exchange and typed captions. It does not measure live recognition or speech. The demo automatically provides access to its own doctor dashboard. Use only fictional details and keep this server on your computer. For a real camera call use the separate consultation launcher below.
+
 ## Secure consultations
 
 This replaces all demo room, counterpart link, --lan and --connect instructions below. Legacy browser tests that use demo rooms need invitation fixtures. Keep existing tracking setup. From mauna-setu with requirements installed, run

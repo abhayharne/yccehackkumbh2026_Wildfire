@@ -1,0 +1,16 @@
+<!doctype html><html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MAUNA Setu · Two-way call demo</title>
+<link rel="stylesheet" href="/demo.css">
+</head>
+<body>
+<header><div><b>MAUNA <span>Setu</span></b><strong>Call demo</strong></div><div class="info">Local test video and sample movement · Camera and microphone off</div><button id="restart">↻ Restart demo</button></header>
+<nav aria-label="Explore both views">
+<button data-view="video" aria-pressed="true">Video call</button><button data-view="chat">Chat</button><button data-view="signs">Captions & signs</button><button data-view="motion">Movement</button><button data-view="latency">Latency</button>
+</nav>
+<section id="note" role="status">Connecting the two demo participants…</section>
+<main>
+<article><h2><span>Patient</span><small id="ps">Opening</small></h2><iframe allow="camera 'none'; microphone 'none'" id="p" title="Patient" src="/patient"></iframe></article>
+<article><h2><span>Doctor</span><small id="ds">Opening</small></h2><iframe allow="camera 'none'; microphone 'none'" id="d" title="Doctor" src="/dashboard"></iframe></article>
+</main>
+<script src="/demo.js"></script></body>
+</html>

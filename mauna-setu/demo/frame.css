@@ -1,0 +1,22 @@
+header,.top,footer{display:none}body{background:#fff}.wrap{width:96%}
+#security:not(:empty){font-size:12px;line-height:1.4;text-align:center;color:#126554;margin:6px 0}
+.stage,body[data-role="patient"]:is([data-state="Ready"],[data-state="Allow camera and mic"]) .stage{height:auto;min-height:185px;aspect-ratio:16/9}
+.call,.chat,.ret,.motion,.lat{box-shadow:none;border-radius:12px}
+#controls{flex-wrap:wrap}.bar{height:auto;min-height:64px;padding:8px}
+#controls button{font-size:14px;padding:0 10px;min-height:38px}
+.pip{width:21%;right:10px;bottom:10px}
+#status{top:10px;left:10px;font-size:12px}#other{display:none}
+.dock{min-height:58px;padding:7px 10px}.dockHint{font-size:14px}
+#liveCaption{height:auto;font-size:min(var(--cap-size),6vw)}
+body[data-panel="video"] .grid{display:block}
+body[data-panel="video"] .chat,body[data-panel="video"] main>section,body[data-panel="signs"] .grid,body[data-panel="motion"] .grid,body[data-panel="latency"] .grid,body[data-panel="chat"] .call,body[data-panel="chat"] main>section,body[data-panel="motion"] .ret,body[data-panel="latency"] .ret,body[data-panel="signs"] .motion,body[data-panel="latency"] .motion,body:not([data-panel="latency"]) .lat{display:none}
+body[data-panel="chat"] .chat {height:calc(100vh - 58px)}
+body[data-panel="signs"] .avatarBox{flex:none;width:100%;max-width:100%}
+body[data-panel="signs"] #avatar{display:none}
+body[data-panel="signs"] .ret{gap:0;margin-top:4px}
+body[data-panel="signs"] .retBody{width:100%}
+#voiceHelp,#talk,#voiceState,#readAloud,#doctorVoice .check{display:none}
+#typedForm{padding:12px 0;flex-wrap:wrap}#typed{min-width:150px}
+.lat table{font-size:12px}.lat td,.lat th{padding:5px 4px}
+.lat,.motion{margin-top:4px}#skeleton{max-height:41vh;object-fit:contain}
+#local{transform:none}.motion{gap:10px}
