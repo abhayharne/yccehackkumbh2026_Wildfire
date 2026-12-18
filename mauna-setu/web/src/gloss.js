@@ -1,17 +1,26 @@
-// English -> ISL gloss for the doctor's speech (Step 9).
-// The closed vocabulary is the 45 signs listed in data/clinical_signs.json. Words outside it are
-// reported as `unknown` so the doctor can rephrase. These rules are an engineering starting point:
-// real ISL word order and regional variants need review by fluent signers.
+// Draft English-to-gloss rules. Fluent ISL review is needed for word order,
+// non-manual markers, variants and negation. Keep the recording schema stable.
+import {ANATOMY, QUESTIONS, TERMS} from './clinical-terms.js';
 
-export const VOCAB = [
+export const CLINICAL_SIGNS = [
   'HEAD','EYE','EAR','THROAT','CHEST','STOMACH','BACK','LEG','HAND','TOOTH',
   'PAIN','FEVER','COUGH','COLD','VOMIT','DIZZY','BLEEDING','BREATHE-DIFFICULT','WEAK','ITCH',
   'TODAY','YESTERDAY','DAY','WEEK','MONTH','TWO','THREE','MORNING','NIGHT',
   'MEDICINE','ALLERGY','DOCTOR','HOSPITAL','INJECTION','PREGNANT','DIABETES',
   'YES','NO','HELLO','THANK-YOU','HELP','I','YOU','GIVE','TAKE'];
 
-const BODY = new Set(['HEAD','EYE','EAR','THROAT','CHEST','STOMACH','BACK','LEG','HAND','TOOTH']);
-const VERBS = new Set(['GIVE','TAKE']);
+export const VOCAB = [...CLINICAL_SIGNS, ...Object.keys(TERMS)];
+
+const BODY = new Set([...Object.keys(ANATOMY), 'HEAD','EYE','EAR','THROAT','CHEST','STOMACH','BACK','LEG','HAND','TOOTH']);
+const VERBS = new Set(['GIVE','TAKE','BREATHE','DRINK','EAT','SLEEP','REST','WALK','SIT','STAND',
+  'START','STOP','CHECK','CALL','WAIT','SHOW','REPEAT','UNDERSTAND']);
+const QUESTION_WORDS = new Set(Object.keys(QUESTIONS));
+const DOSE = new Set(['DOSE','MILLIGRAM','MILLILITRE','GRAM','TABLET','CAPSULE','DROPS','SYRUP',
+  'ONCE','TWICE','TIMES','HALF']);
+const MEDICAL = new Set(['MEDICINE','PRESCRIPTION','INHALER','INJECTION']);
+const SCHEDULE = new Set(['ZERO','ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE','TEN',
+  'TODAY','YESTERDAY','LAST','NEXT','AGAIN','MINUTE','BEFORE','AFTER','EVERY','DAILY','UNTIL','SINCE','MORNING','NIGHT',
+  'TOMORROW','EVENING','AFTERNOON','NOW','HOUR','DAY','WEEK','MONTH']);
 // A head word follows its modifier, matching the patient-side patterns (STOMACH PAIN, MEDICINE ALLERGY).
 const HEAD_FINAL = {PAIN: BODY, ALLERGY: new Set(['MEDICINE'])};
 
@@ -31,11 +40,11 @@ const SYNONYMS = {
   BLEEDING:['bleeding','bleed','bleeds','bled'], WEAK:['weak','weakness'], ITCH:['itch','itching','itchy'],
   TODAY:['today'], YESTERDAY:['yesterday'], DAY:['day','days'], WEEK:['week','weeks'],
   MONTH:['month','months'], TWO:['two','2'], THREE:['three','3'], MORNING:['morning'], NIGHT:['night','tonight'],
-  MEDICINE:['medicine','medicines','medication','medications','tablet','tablets','pill','pills','drug','drugs'],
+  MEDICINE:['medicine','medicines','medication','medications','pill','pills','drug','drugs'],
   ALLERGY:['allergy','allergies','allergic'], DOCTOR:['doctor','doctors'], HOSPITAL:['hospital'],
   INJECTION:['injection','injections','shot'], PREGNANT:['pregnant','pregnancy'],
   DIABETES:['diabetes','diabetic'],
-  GIVE:['give','gives','giving','gave','prescribe','prescribed'],
+  GIVE:['give','gives','giving','gave'],
   TAKE:['take','takes','taking','took'],
 };
 const WORDS = new Map();
@@ -44,6 +53,9 @@ for (const [w, g] of Object.entries({headache:['HEAD','PAIN'], stomachache:['STO
     toothache:['TOOTH','PAIN'], backache:['BACK','PAIN'], earache:['EAR','PAIN']})) WORDS.set(w, g);
 
 const PHRASES = new Map();
+for (const [label, forms] of Object.entries(TERMS)) {
+  for (const form of forms) (form.includes(' ') ? PHRASES : WORDS).set(form, [label]);
+}
 for (const p of ['shortness of breath','short of breath','difficulty breathing','difficulty in breathing',
     'trouble breathing','hard to breathe','breathing problem','breathing problems','cannot breathe',
     'cant breathe','unable to breathe']) PHRASES.set(p, ['BREATHE-DIFFICULT']);
@@ -52,26 +64,22 @@ for (const p of ['thank you']) PHRASES.set(p, ['THANK-YOU']);
 for (const p of ['good morning','good afternoon','good evening']) PHRASES.set(p, ['HELLO']);
 
 const NEGATIONS = new Set(['no','not','never','cannot','cant','dont','doesnt','didnt','wont','isnt',
-  'arent','wasnt','werent','havent','hasnt','hadnt','nope','without']);
+  'arent','wasnt','werent','havent','hasnt','hadnt','nope','without','shouldnt','mustnt','couldnt','wouldnt']);
+// Unsupported qualifiers and conjunctions must remain visible as unknowns.
 const STOP = new Set(['a','an','the','is','am','are','was','were','be','been','being','do','does','did',
-  'have','has','had','having','will','would','shall','should','can','could','may','might','must','to',
-  'of','for','any','some','with','and','or','this','that','these','those','it','its','there','their',
-  'they','he','she','we','us','at','in','on','from','by','about','as','if','then','than','so','just',
-  'also','please','kindly','now','ago','since','ever','how','what','when','where','which','who','whom',
-  'whose','why','feel','feeling','feels','get','got','getting','tell','let','know','need','needs','want',
-  'much','many','more','again','very','really','still','last','okay','ok','alright','well','sir','madam']);
-const WH = new Set(['how','what','when','where','which','who','whom','whose','why']);
+  'have','has','had','having','can','to','of','for','any','with','this','that','these','those',
+  'at','in','on','from','by','about','please','kindly','feel','feeling','feels','sir','madam']);
 const AUX = new Set(['do','does','did','are','is','was','were','can','could','will','would','have','has',
   'should','shall','may','might']);
 
 function tokens(text) {
-  return text.toLowerCase().replace(/[\u2018\u2019`']/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+  return text.toLowerCase().replace(/[\u2018\u2019`']/g, '').match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+/gu) ?? [];
 }
 
 function sentence(raw) {
   const words = tokens(raw);
-  const question = raw.includes('?') || (words.length > 0 && (AUX.has(words[0]) || WH.has(words[0])));
-  let negated = false;
+  const imperative = words[0] === 'do' && words[1] === 'not';
+  let negatives = 0;
   const out = [], unknown = [];
   for (let i = 0; i < words.length;) {
     let hit = null;
@@ -82,9 +90,13 @@ function sentence(raw) {
     if (hit) { out.push(...hit[0]); i += hit[1]; continue; }
     const w = words[i++];
     if (WORDS.has(w)) out.push(...WORDS.get(w));
-    else if (NEGATIONS.has(w)) negated = true;
+    else if (NEGATIONS.has(w)) negatives++;
     else if (!STOP.has(w)) unknown.push(w);
   }
+  const questionWord = out.find(g => QUESTION_WORDS.has(g));
+  const question = Boolean(questionWord) || raw.includes('?') || (!imperative && AUX.has(words[0]));
+  const negated = negatives > 0;
+
   // Possessive and subject pronouns collapse when they sit directly before a body part.
   const cleaned = out.filter((g, i) => !((g === 'I' || g === 'YOU') && BODY.has(out[i + 1])));
   // Head-final reordering: PAIN CHEST -> CHEST PAIN, ALLERGY MEDICINE -> MEDICINE ALLERGY.
@@ -96,31 +108,51 @@ function sentence(raw) {
     if (j > i + 1) cleaned.splice(i, j - i, ...cleaned.slice(i + 1, j), cleaned[i]);
   }
   // Subject-Object-Verb: verbs close the clause, negation follows them.
-  const ordered = [...cleaned.filter(g => !VERBS.has(g)), ...cleaned.filter(g => VERBS.has(g))];
-  const glosses = ordered.filter((g, i) => g !== ordered[i - 1]);
+  const glosses = [...cleaned.filter(g => !VERBS.has(g)), ...cleaned.filter(g => VERBS.has(g))];
   if (negated) glosses.push('NO');
-  return {text: raw.trim(), glosses, question, negated, unknown};
+  // Keep draft labels for evaluation. Suppress playback for detected dose,
+  // medication and ambiguity patterns. These rules cannot ensure clinical accuracy.
+  let fallback = '';
+  if (unknown.length) fallback = 'Some words are outside the vocabulary.';
+  else if (!out.length && !negated) fallback = 'No matching signs.';
+  else if (out.some(g => DOSE.has(g)) || out.includes('TAKE') || out.includes('GIVE') ||
+           (out.some(g => MEDICAL.has(g)) && (negated || out.some(g => SCHEDULE.has(g) || VERBS.has(g))))) {
+    fallback = 'Keep medication and dose instructions in the original wording.';
+  } else if ((negated && raw.includes(',')) || negatives > 1 || out.filter(g => VERBS.has(g)).length > 1 ||
+             out.filter(g => QUESTION_WORDS.has(g)).length > 1 || /[+<>=/%±–]|\d\s*-\s*\d/u.test(raw)) {
+    fallback = 'This wording needs clarification.';
+  }
+  return {text: raw.trim(), glosses, question, questionWord, negated, unknown, fallback};
 }
 
 export function gloss(text) {
-  const parts = String(text).match(/[^.?!;\n]+[.?!;]*/g) ?? [];
-  const sentences = parts.map(sentence).filter(s => s.glosses.length || s.unknown.length);
+  // Split on sentence boundaries but never inside a decimal dose.
+  const parts = String(text).split(/(?<=[?!;\n])|(?<=\.)(?!\d)/u).filter(part => /[\p{L}\p{N}]/u.test(part));
+  const sentences = parts.map(sentence);
+  const overflow = sentences.length > 8 || sentences.some(s => s.glosses.length > 30);
   return {
     sentences,
     glosses: sentences.flatMap(s => s.glosses),
     unknown: [...new Set(sentences.flatMap(s => s.unknown))],
     question: sentences.some(s => s.question),
+    fallback: overflow ? 'Message exceeds the playback limit.' :
+      !sentences.length ? 'No matching signs.' : sentences.find(s => s.fallback)?.fallback || '',
   };
 }
 
-// Compact form for the data channel.
+// An empty sequence means captions only for the entire utterance, including
+// multi-sentence messages. Never truncate a phrase to fit the wire limits.
 export function toWire(result) {
+  if (result.fallback) return {s: [], unk: []};
   return {
-    s: result.sentences.slice(0, 8).map(s => ({g: s.glosses.slice(0, 30), q: s.question ? 1 : 0, n: s.negated ? 1 : 0})),
-    unk: result.unknown.slice(0, 20).map(w => w.slice(0, 32)),
+    s: result.sentences.map(s => ({g: s.glosses, q: s.question ? 1 : 0, n: s.negated ? 1 : 0})),
+    unk: [],
   };
 }
 
 export function fromWire(items) {
-  return items.map(s => ({glosses: s.g, question: s.q === 1, negated: s.n === 1}));
+  return items.map(s => ({
+    glosses: s.g, question: s.q === 1, negated: s.n === 1,
+    questionWord: s.g.find(g => QUESTION_WORDS.has(g)),
+  }));
 }

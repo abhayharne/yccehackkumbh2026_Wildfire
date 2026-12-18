@@ -124,7 +124,7 @@ a{width:100%;margin:0}
 
 /* ---- Steps 8-10: captions, signing avatar, doctor voice, latency ---- */
 .dock{--cap-size:40px;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:14px 22px;background:#000;color:#fff;min-height:calc(var(--cap-size)*2.5 + 28px)}
-#liveCaption{display:flex;flex-direction:column;justify-content:flex-end;height:calc(var(--cap-size)*2.5);overflow:hidden;font-size:var(--cap-size);line-height:1.25;font-weight:700;overflow-wrap:anywhere}
+#liveCaption{display:flex;flex-direction:column;justify-content:flex-end;min-height:calc(var(--cap-size)*2.5);font-size:var(--cap-size);line-height:1.25;font-weight:700;overflow-wrap:anywhere}
 .dock[data-theme=yellow] #liveCaption{color:#ffe14a}
 .dock[data-theme=white] #liveCaption{color:#fff}
 .dock[data-empty=true] #liveCaption{display:none}
@@ -146,7 +146,7 @@ body.attention::after{content:"";position:fixed;inset:0;border:12px solid #ffe14
 .retTools button,#typedForm button{padding:0 16px;min-height:40px;font-size:15px}
 .retTools select{font:inherit;padding:8px;border-radius:8px;border:1px solid #638e84}
 .check{display:flex;align-items:center;gap:6px;font-size:14px;color:#385658}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;min-height:36px}
+.chips{overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;min-height:36px}
 .chip{padding:5px 12px;border-radius:20px;font-weight:700;font-size:15px;background:#e6f4f2;color:#104c45;border:2px solid transparent}
 .chip.on{background:#ffe14a;color:#000;border-color:#000}
 .chip.sep{background:none;color:#7b9396;padding:5px 2px}

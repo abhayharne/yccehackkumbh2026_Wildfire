@@ -26,7 +26,7 @@ Open the patient and doctor pages as before. Use **Chrome** on the doctor laptop
 
 | Screen | What was added | Why |
 | --- | --- | --- |
-| Patient | Caption bar under the video. Yellow on black by default, white on black as an option. About 40 px, two lines, newest words stay visible. | A deaf patient must read the doctor without effort. |
+| Patient | Caption bar under the video. Yellow on black by default, white on black as an option. About 40 px by default. The bar expands so a long caption retains its first words. | A deaf patient must read the doctor without effort. |
 | Patient | Size buttons (A−, A+) and a colour choice, remembered between visits. | Reading needs differ. |
 | Patient | Screen-edge flash and a short vibration when the doctor starts a new utterance. At most one flash per 2.5 seconds. It fades once and never strobes. | A deaf patient cannot hear that the doctor started talking. |
 | Patient | Recent captions list. | Catch up on a missed line. |
@@ -40,7 +40,7 @@ The doctor's microphone is ignored while a patient sentence is being read aloud,
 
 ```
 Doctor speaks ─▶ Web Speech (interim words) ─▶ caption packet ──────────────▶ patient caption
-                                  └▶ 450 ms without new words, or "final"
+                                  └▶ final transcript
                                        ─▶ English → gloss ─▶ signs packet ──▶ chips + avatar
 ```
 
@@ -48,29 +48,31 @@ Typed text takes the same path and is marked "(typed)" on the patient screen.
 
 ### English to ISL gloss (`web/src/gloss.js`)
 
-The vocabulary is exactly the 45 recorded signs. A unit test fails if the two lists ever differ.
+The doctor-side dictionary contains 188 draft labels including the 45 labels in `data/clinical_signs.json`. The other 143 are text mappings for evaluation in `web/src/clinical-terms.js`. Adding an English mapping neither trains the recognition model nor provides a recorded movement.
 
-| Doctor says | Glosses shown | Rule |
-| --- | --- | --- |
-| Do you have fever? | YOU FEVER ? | Function words dropped. A question is flagged for raised eyebrows. |
-| Are you allergic to any medicine? | YOU MEDICINE ALLERGY ? | The head word follows its modifier, as in the patient patterns. |
-| Do you have pain in your chest? | YOU CHEST PAIN ? | PAIN follows the body part. |
-| Take this medicine twice a day | MEDICINE DAY TAKE | Verbs close the clause (Subject-Object-Verb). **twice** has no sign and is shown as a dashed text chip. |
-| I don't have any allergy | I ALLERGY NO | Negation becomes NO at the end. |
+| Doctor says | What the patient sees in the sign panel |
+| --- | --- |
+| Do you have a fever? | YOU FEVER with a yes/no question cue |
+| When did you have a fever? | WHEN YOU FEVER with a question mark |
+| How long have you been coughing? | HOW-LONG YOU COUGH with a question mark |
+| Are you allergic to any medicine? | YOU MEDICINE ALLERGY with a yes/no question cue |
+| I don't have any allergy | I ALLERGY NO |
+| Take one tablet twice a day. | Full caption only |
+| Do not take 0.5 mg after food. | Full caption only |
 
-Several sentences are signed one after another with a pause. Words without a sign are listed to the doctor ("No sign for: twice") so they can rephrase, and appear as text on the patient screen. Nothing is dropped silently.
+The caption always carries the original transcript within the 500-character message limit. The doctor sees a warning for longer speech results. Type up to 300 characters at once. If any sentence contains an unknown word, a detected dose or medication instruction, or exceeds the playback limits, the whole message uses captions only. The patient sees the full wording, earlier playback stops and replay is disabled until a new playable message arrives. The doctor sees the reason. For a supported sentence with any missing motion clip, all its labels play as text.
 
-**Limits.** These are engineering rules, not validated ISL grammar. Word order, regional variants and negation scope need review by fluent signers. Hindi or other languages have no gloss rules and all their words appear as unknown.
+These rules are experimental. They can miss qualifiers, scope and recognition errors. A fluent ISL reviewer still needs to check the vocabulary, word order and facial cues. Use fictional examples only. The call's microphone path still uses English Web Speech. A separate Hindi/Hinglish speech benchmark does not feed this call yet.
 
-### Why signs are sent after 450 ms of silence
+### When playback starts
 
-Chrome marks a result final only after the speaker pauses, often a second or more. Waiting for that would spend most of the 1.2 s budget. The doctor's browser therefore sends the signs once no new words have arrived for 450 ms. If the final transcript differs, a corrected signs packet replaces it, and the avatar restarts that utterance instead of signing both versions.
+The doctor sends interim captions immediately. Sign playback waits for a final recognition result because a pause can come before a condition or correction. Typed submissions are final immediately. Waiting for final speech can increase playback latency.
 
 ### The avatar (`web/src/avatar.js`, `training/build_avatar_clips.py`)
 
-The avatar replays real recordings on the same skeleton renderer as the doctor's movement view. For every sign the builder picks the most typical take (the medoid: the take with the smallest total distance to the others), centres it on the shoulders, scales it to a fixed shoulder width and resamples it to 40 frames. Between signs the last frame blends into the next first frame over 160 ms. Raised eyebrows for a question are drawn by lifting the eyebrow points slightly.
+The avatar replays real recordings on the same skeleton renderer as the doctor's movement view. For every sign the builder picks the most typical take (the medoid: the take with the smallest total distance to the others), centres it on the shoulders, scales it to a fixed shoulder width and resamples it to 40 frames. Between signs the last frame blends into the next first frame over 160 ms. Raised eyebrows for a yes/no question are drawn by lifting the eyebrow points slightly.
 
-- No motion is invented. A sign with no recording is shown as its name with "no recorded clip".
+- No motion is invented. If a clip is missing, the whole sentence plays as text.
 - `web/src/avatar/clips.json` is git-ignored. It is derived from volunteers' landmark recordings and can reveal movement style. Share it only with their consent.
 - Playback speed (Slow, Normal, Fast) and **Replay signs** are patient controls.
 - A skeleton is less readable than a human signer. Whether this is understood by fluent ISL users has not been tested.
@@ -100,7 +102,7 @@ The estimate assumes the two network legs take equal time. A one-way asymmetry o
 | **Sign → doctor text** | Hands drop | Doctor screen paints = recognition + transport | **< 1.5 s** |
 | Sign → doctor voice | Hands drop | Speech synthesis starts | < 1.5 s |
 | **Doctor speech → patient caption** | Doctor's browser first has the transcript text | Patient screen is about to paint | **< 1.2 s** |
-| **Doctor speech → sign playback starts** | Same, including the 450 ms settle wait | First avatar frame is about to paint | **< 1.2 s** |
+| **Doctor speech → sign playback starts** | Last transcript change before final confirmation | First avatar frame is about to paint | **< 1.2 s** |
 
 The verdict needs at least five samples and uses the 95th percentile, so one lucky sample cannot pass. The table shows both directions on both screens. Each laptop measures what it receives and reports the value to the other over the `ping` channel.
 
@@ -119,7 +121,7 @@ The verdict needs at least five samples and uses the 95th percentile, so one luc
 
 ## Judge questions
 
-**Why does the patient see the doctor's captions before the signs?** Interim captions arrive within a few hundred milliseconds. Signs wait for a 450 ms pause so they are not restarted by every changed word.
+**Why does the patient see the doctor's captions before the signs?** Interim captions arrive within a few hundred milliseconds. Playback waits for finalized wording to reduce the risk of signing an unfinished statement.
 
 **How do you know the two clocks agree?** We measure the offset with NTP-style probes and show it on screen with the round trip. Latency is not recorded until the first sample arrives.
 
@@ -142,7 +144,7 @@ npm.cmd run test:unit          # gloss rules, protocol checks, clock maths, stat
 npm.cmd test                   # unit tests, then the two-browser call test (stop the demo first)
 ```
 
-The browser test types a doctor message and checks captions, glosses, the unknown-word notice, the alert flash, size and colour controls, the clock and both latency verdicts. It sends confirmed sentences with timing over the real channel, and checks that practice, oversize and forged packets are ignored and that the CSV downloads. It does not use a microphone, a speech service or a recognition model.
+The browser test types a doctor message and checks captions, glosses, the caption-only fallback, the alert flash, size and colour controls, the clock and both latency verdicts. It sends confirmed sentences with timing over the real channel, and checks that practice, oversize and forged packets are ignored and that the CSV downloads. It does not use a microphone, a speech service or a recognition model.
 
 ## Files to show during technical review
 

@@ -7,7 +7,6 @@ import {renderChips} from './chips.js';
 import {now} from './latency.js';
 
 const $ = id => document.getElementById(id);
-const SETTLE_MS = 450;        // no new words for this long = send the signs without waiting for "final"
 const ECHO_TAIL_MS = 800;     // ignore the microphone briefly after our own speech ends
 const TYPED_BASE = 500000000;
 
@@ -18,31 +17,28 @@ export function setupVoice({send}) {
 
   const fail = text => { problem = text; $('voiceState').textContent = text; };
 
-  function show(text, sentences, unknown) {
-    $('heard').textContent = text ? 'Patient sees: ' + text : '';
-    renderChips($('doctorChips'), sentences, unknown);
-    $('noSign').textContent = unknown.length ?
-      'No sign for: ' + unknown.join(', ') + '. These appear as text on the patient screen. Consider rephrasing.' : '';
-  }
-
-  function emitSigns(st) {
-    clearTimeout(st.timer);
+  function publish(st, final) {
     if (!st.text || st.signsSent === st.text) return;
+    if (st.text.length > 500) {
+      if (final) fail('Caption too long to send. Please repeat in shorter phrases.');
+      return;
+    }
+    // Interim hypotheses are useful as captions, but a pause can precede a
+    // correction, a negative or a condition. Only commit a final transcript.
+    const sent = send({type: 'caption', u: st.u, text: st.text, final, typed: st.typed, at: st.at, sentAt: now()});
+    if (!sent) return fail('Could not send the caption. Check the call connection.');
+    if (!final) return;
     st.signsSent = st.text;
     const result = gloss(st.text);
-    show(st.text, result.sentences, result.unknown);
+    $('heard').textContent = 'Patient sees: ' + st.text;
+    renderChips($('doctorChips'), result.fallback ? [] : result.sentences);
+    const missing = result.unknown.length ? ' Unmatched words include ' + result.unknown.join(', ') + '.' : '';
+    $('noSign').textContent = result.fallback ? 'Caption only. ' + result.fallback + missing : '';
     send({type: 'signs', u: st.u, text: st.text, ...toWire(result), at: st.at, sentAt: now()});
   }
 
-  function publish(st, final) {
-    clearTimeout(st.timer);
-    send({type: 'caption', u: st.u, text: st.text, final, typed: st.typed, at: st.at, sentAt: now()});
-    if (final) emitSigns(st);
-    else st.timer = setTimeout(() => emitSigns(st), SETTLE_MS);
-  }
-
   function utterance(index) {
-    if (!ids.has(index)) ids.set(index, {u: ++counter, text: '', at: 0, signsSent: '', typed: false, timer: 0});
+    if (!ids.has(index)) ids.set(index, {u: ++counter, text: '', at: 0, signsSent: '', typed: false});
     return ids.get(index);
   }
 
@@ -93,7 +89,6 @@ export function setupVoice({send}) {
     const rec = recognition;
     recognition = null;
     try { rec?.abort(); } catch { /* already stopped */ }
-    for (const st of ids.values()) clearTimeout(st.timer);
     ids = new Map();
     sync();
   }
@@ -111,7 +106,7 @@ export function setupVoice({send}) {
     e.preventDefault();
     const text = $('typed').value.trim();
     if (!text || !ready) return;
-    const st = {u: TYPED_BASE + ++typedCount, text, at: now(), signsSent: '', typed: true, timer: 0};
+    const st = {u: TYPED_BASE + ++typedCount, text, at: now(), signsSent: '', typed: true};
     publish(st, true);
     $('typed').value = '';
   };
@@ -120,7 +115,7 @@ export function setupVoice({send}) {
     $('talk').disabled = !ready || !Recognition;
     $('typed').disabled = $('typedSend').disabled = !ready;
     $('voiceHelp').textContent = !Recognition ? 'Speech recognition is not available here. Use Chrome, or type.' :
-      ready ? 'Speak naturally. The patient sees live captions and a signing avatar.' :
+      ready ? 'Captions appear live. Sign playback waits for final wording. Some messages use captions only.' :
       'Available once the patient has joined.';
   }
   applyReady();

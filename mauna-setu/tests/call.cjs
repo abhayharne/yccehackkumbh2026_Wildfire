@@ -209,11 +209,16 @@ async function exercise() {
       patient.waitForFunction(()=>document.body.classList.contains('attention')),
       doctor.click('#typedSend')]);
     await patient.waitForFunction(()=>document.querySelector('#liveCaption').textContent.includes('twice a day'));
+    await patient.waitForFunction(()=>document.querySelector('#signChips').textContent.includes('Caption only'));
+    assert.match(await patient.innerText('#signChips'),/twice a day/);
+    assert.match(await doctor.innerText('#noSign'),/Caption only/);
+    assert.match(await doctor.innerText('#heard'),/Patient sees: Do you have fever/);
+    assert.equal(await doctor.locator('#doctorChips .chip.sign').count(),0);
+    assert.equal(await patient.locator('#signChips .chip.sign').count(),0);
+    await typed('Do you have fever? When did you have a fever?');
     await patient.waitForFunction(()=>document.querySelectorAll('#signChips .chip.sign').length===5);
     assert.deepEqual(await patient.locator('#signChips .chip').allInnerTexts(),
-      ['YOU','FEVER','? eyebrows up','|','MEDICINE','DAY','TAKE','twice']);
-    assert.match(await doctor.innerText('#noSign'),/twice/);
-    assert.match(await doctor.innerText('#heard'),/Patient sees: Do you have fever/);
+      ['YOU','FEVER','? eyebrows up','|','WHEN','YOU','FEVER','?']);
     assert.equal(await doctor.locator('#doctorChips .chip.sign').count(),5);
     assert.ok(await patient.evaluate(()=>parseFloat(getComputedStyle(document.querySelector('#liveCaption')).fontSize)>=28));
     // Caption size and colour are the patient's to control.
@@ -239,7 +244,7 @@ async function exercise() {
     assert.equal((await rowState(doctor,'d2p_caption')).state,'pass');
     assert.ok((await rowState(patient,'d2p_signs')).n>=3);
     assert.notEqual((await rowState(patient,'d2p_signs')).state,'fail');
-    console.log('PASS: doctor typing -> live captions, SOV glosses, unknown-word notice, alert flash, size/colour controls');
+    console.log('PASS: doctor typing -> live captions, glosses, caption-only fallback, alert flash, size/colour controls');
     console.log('PASS: clock sync and doctor-to-patient latency measured on both screens (caption and sign start)');
 
     // Patient -> doctor: confirmed sentences with signs, TTS hook and latency. Packets are sent

@@ -1,16 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {gloss, toWire, VOCAB} from '../web/src/gloss.js';
+import {gloss, toWire, fromWire, CLINICAL_SIGNS, VOCAB} from '../web/src/gloss.js';
 import {encode, parse} from '../web/src/protocol.js';
 import {Clock, Meter, Stats, percentile, verdict} from '../web/src/latency.js';
 
 const flat = text => gloss(text).glosses.join(' ');
 const buffer = packet => encode(packet).buffer;
 
-test('gloss vocabulary is exactly the recorded clinical signs', () => {
+test('recording schema stays separate from draft text vocabulary', () => {
   const signs = JSON.parse(readFileSync(new URL('../data/clinical_signs.json', import.meta.url), 'utf8'));
-  assert.deepEqual([...VOCAB].sort(), Object.values(signs).flat().sort());
+  assert.equal(new Set(VOCAB).size, VOCAB.length);
+  assert.ok(VOCAB.length >= 150);
+  for (const label of VOCAB) {
+    const example = label === 'BREATHE-DIFFICULT' ? 'difficulty breathing' : label.replaceAll('-', ' ');
+    assert.deepEqual(gloss(example).glosses, [label], example);
+  }
+  assert.deepEqual([...CLINICAL_SIGNS].sort(), Object.values(signs).flat().sort());
 });
 
 test('doctor sentences become SOV glosses', () => {
@@ -19,10 +25,10 @@ test('doctor sentences become SOV glosses', () => {
   // Like the patient-side patterns, a subject pronoun before a body part is dropped.
   assert.equal(flat('I have a headache for two days'), 'HEAD PAIN TWO DAY');
   assert.equal(flat('Do you have pain in your chest?'), 'YOU CHEST PAIN');
-  assert.equal(flat('My stomach hurts since yesterday'), 'STOMACH PAIN YESTERDAY');
+  assert.equal(flat('My stomach hurts since yesterday'), 'STOMACH PAIN SINCE YESTERDAY');
   assert.equal(flat('sore throat'), 'THROAT PAIN');
   assert.equal(flat('Please take this medicine in the morning'), 'MEDICINE MORNING TAKE');
-  assert.equal(flat('Can you breathe? Any shortness of breath?'), 'YOU BREATHE-DIFFICULT');
+  assert.equal(flat('Can you breathe? Any shortness of breath?'), 'YOU BREATHE BREATHE-DIFFICULT');
 });
 
 test('questions and negation are flagged, not guessed', () => {
@@ -36,8 +42,9 @@ test('questions and negation are flagged, not guessed', () => {
 
 test('words without a sign are reported', () => {
   const result = gloss('Take this medicine twice a day');
-  assert.equal(result.glosses.join(' '), 'MEDICINE DAY TAKE');
-  assert.deepEqual(result.unknown, ['twice']);
+  assert.equal(result.glosses.join(' '), 'MEDICINE TWICE DAY TAKE');
+  assert.deepEqual(result.unknown, []);
+  assert.deepEqual(gloss('avocado allergy').unknown, ['avocado']);
   assert.deepEqual(gloss('आपको बुखार है').unknown.length > 0, true);
   assert.deepEqual(gloss('').sentences, []);
 });
@@ -52,6 +59,54 @@ test('several sentences are kept separate and every gloss is a known sign', () =
   const wire = toWire(result);
   assert.equal(wire.s[1].q, 1);
   assert.deepEqual(wire.s[1].g, ['YOU', 'COUGH']);
+});
+
+test('question words survive the patient packet and distinguish yes/no questions', () => {
+  const t = Date.now();
+  for (const [text, word] of [
+    ['When did you have a fever?', 'WHEN'], ['How long have you had fever?', 'HOW-LONG'],
+    ['Where is your pain?', 'WHERE'], ['Do you have a fever?', undefined],
+    ['How many days have you had a cough?', 'HOW-MANY'],
+  ]) {
+    const packet = parse('patient', buffer({type:'signs', text, u:1, at:t, sentAt:t, ...toWire(gloss(text))}));
+    const [sentence] = fromWire(packet.s);
+    assert.equal(sentence.question, true);
+    assert.equal(sentence.questionWord, word);
+  }
+  assert.equal(flat('Do you have high blood pressure?'), 'YOU HIGH-BLOOD-PRESSURE');
+  assert.equal(flat('Pain in my knee'), 'KNEE PAIN');
+  assert.equal(flat('How long have you been coughing?'), 'HOW-LONG YOU COUGH');
+});
+
+test('dose, frequency, negation and meal timing are distinct in the draft', () => {
+  assert.equal(flat('Take one tablet twice a day'), 'ONE TABLET TWICE DAY TAKE');
+  assert.equal(flat('Take two tablets once a day'), 'TWO TABLET ONCE DAY TAKE');
+  assert.equal(flat('Take this medicine after food'), 'MEDICINE AFTER FOOD TAKE');
+  assert.equal(flat('Take this medicine before food'), 'MEDICINE BEFORE FOOD TAKE');
+  for (const text of ["Don't take this medicine tonight.", 'Do not take this medicine tonight.']) {
+    const result = gloss(text);
+    assert.equal(result.question, false);
+    assert.equal(result.sentences[0].negated, true);
+    assert.deepEqual(result.glosses, ['MEDICINE','NIGHT','TAKE','NO']);
+  }
+  const decimal = gloss('Take 0.5mg.');
+  assert.equal(decimal.sentences.length, 1);
+  assert.deepEqual(decimal.unknown, ['0.5']);
+});
+
+test('fallback keeps the full caption and never transmits fragments as signs', () => {
+  for (const text of ['Take one tablet twice a day.', 'Take 0.5 mg.', 'Take medicine.',
+      'Do not take this medicine until tomorrow.', 'Only if you have fever.',
+      'Hello. Take medicine after food.', 'Hello. Unknown symptom.',
+      'No pain and fever.', 'No pain or cough.', 'Do not stop drinking water.',
+      'आपको बुखार है', 'Hello. '.repeat(9), 'fever '.repeat(31)]) {
+    const result = gloss(text);
+    assert.ok(result.fallback, text);
+    const t = Date.now();
+    const packet = parse('patient', buffer({type:'signs', text, u:3, at:t, sentAt:t, ...toWire(result)}));
+    assert.equal(packet.text, text);
+    assert.deepEqual(packet.s, []);
+  }
 });
 
 test('protocol accepts only the packets each role expects', () => {
