@@ -1,5 +1,22 @@
 # MAUNA Setu | HackKumbh MED-04
 
+## Secure consultations
+
+This replaces all demo room, counterpart link, --lan and --connect instructions below. Legacy browser tests that use demo rooms need invitation fixtures. Keep existing tracking setup. From mauna-setu with requirements installed, run
+
+    python tests/test_secure_call.py -v
+    python signaling/server.py
+
+The default is a single-machine loopback demo. For two devices on a reachable network use a trusted certificate matching your hostname and the exact browser origin, for example
+
+    python signaling/server.py --origin https://calls.example.org:5173 --cert fullchain.pem --key private.pem
+
+Use a private operator terminal without output capture. The terminal contains both credentials for each person. Verify each participant against the appointment, send only their link privately and deliver their code independently via a verified contact. Never post the console output. Open the link, enter the code and join. A reload clears the fragment, so reopen the original link if still unused. A rejected attempt requires reopening the link. After either admitted participant disconnects or one hour from issuance, the room closes. Restart the server for each new consultation. No TURN service is configured.
+
+The status panel reports invitation checks and browser transport state. Each new peer connection negotiates WebRTC media and data channel protection. Closing releases browser-managed key state. The app cannot attest memory erasure. The service trusts the operator, signaling server and delivered JavaScript. Anyone with both credentials can impersonate that role. There is no account authentication or independent peer fingerprint verification. Use synthetic data until identity integration and deployment review are complete.
+
+The optional local recognizer uses a separate loopback WS connection outside peer encryption. Review local processing, recordings and speech services before enabling them. The peer security indicator does not cover those services. See [WebRTC security architecture](https://www.rfc-editor.org/rfc/rfc8827).
+
 ## Pretrained Indian Sign Language recognition
 
 The patient host runs AI4Bharat OpenHands INCLUDE ST-GCN locally using ONNX Runtime on CPU. It recognises 263 isolated signs. On a fresh checkout run the following from the mauna-setu folder in PowerShell.

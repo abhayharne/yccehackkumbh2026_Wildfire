@@ -19,18 +19,18 @@ const tracker = setupTracking(role, packet=>{
 });
 const other = role === 'doctor' ? 'patient' : 'doctor';
 const name = word => word[0].toUpperCase() + word.slice(1);
-const room = new URLSearchParams(location.search).get('room') ?? 'demo';
-const valid = /^[a-zA-Z0-9_-]{1,48}$/.test(room);
+const room = new URLSearchParams(location.search).get('room') ?? '';
+let token = location.hash.slice(1);
+history.replaceState(null, '', location.pathname + location.search);
+const valid = /^[a-zA-Z0-9_-]{43}$/.test(token) && /^[a-zA-Z0-9_-]{1,48}$/.test(room);
 let stream, session, attempt = 0;
 
 document.title = name(role) + ' · MAUNA Setu';
 $('title').textContent = name(role) + ' view';
 $('room').textContent = valid ? room : 'Invalid';
 $('other').textContent = name(other);
-$('counterpart').href = '/' + other + '?room=' + encodeURIComponent(valid ? room : 'demo');
-$('counterpart').textContent = 'Open ' + other + ' view ↗';
 $('join').disabled = !valid;
-if (!valid) $('error').textContent = 'Room names need 1–48 letters, numbers, underscores or hyphens.';
+if (!valid) $('error').textContent = 'Open your private consultation invitation.';
 
 // ---- Step 10: clock sync and latency meter (both screens show both directions) ----
 const meter = new Meter();
@@ -210,10 +210,11 @@ function leave(reason = '') {
   paused=false;
   pauseLabel();
   session?.close();
+  if (session) $('code').disabled = true;
   session = null;
   stream?.getTracks().forEach(track => track.stop());
   stream = $('local').srcObject = null;
-  $('join').disabled = !valid;
+  $('join').disabled = !valid || !token;
   $('join').hidden = false;
   $('controls').hidden = true;
   clearChat();
@@ -258,6 +259,11 @@ $('cam').onclick = () => {
 $('leave').onclick = () => leave();
 window.addEventListener('pagehide', () => leave());
 $('join').onclick = async () => {
+  const code = $('code').value.trim();
+  if (!/^[a-f0-9]{16}$/.test(code)) {
+    $('error').textContent = 'Enter the 16-character verification code.';
+    return;
+  }
   if (!navigator.mediaDevices?.getUserMedia) return leave('Open this page on localhost for camera access.');
   const ticket = ++attempt;
   $('error').textContent = '';
@@ -277,7 +283,9 @@ $('join').onclick = async () => {
     $('mic').lastElementChild.textContent = 'Mute';
     $('cam').lastElementChild.textContent = 'Stop video';
     status('Connecting');
-    session = call({room, role, stream, status, remote, message:text=>bubble(text), structured:onPacket, ping:onPing, channels:showChannels, fail:leave});
+    session = call({room, token, code, security: value => $('security').textContent = value, role, stream, status, remote, message:text=>bubble(text), structured:onPacket, ping:onPing, channels:showChannels, fail:leave});
+    token = $('code').value = '';
+    $('code').disabled = true;
   } catch (err) {
     if (ticket === attempt) leave(err.name === 'NotAllowedError' ?
       'Camera or microphone access denied. Allow both in site settings and retry.' :

@@ -1,9 +1,23 @@
 // One patient initiates every negotiation. The doctor only answers.
-export function call({room, role, stream, status, remote, message, structured, ping, channels, fail}) {
-  const socket = new WebSocket('ws://' + location.host + '/signal');
+export function call({room, token, code, security, role, stream, status, remote, message, structured, ping, channels, fail}) {
+  const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/signal');
   let pc, videoSender, paused = false, ended = false;
   const links = {};
   const signal = packet => socket.send(JSON.stringify(packet));
+
+  function report() {
+    if (ended || !pc) return;
+    const media = pc.getTransceivers();
+    const secure = media.length && media.every(t =>
+      t.sender.transport?.state === 'connected' && t.receiver.transport?.state === 'connected');
+    const data = pc.sctp?.transport?.state === 'connected' &&
+      ['msg','kp'].every(k => links[k]?.readyState === 'open');
+    security('Both invitations verified · ' +
+      (socket.url.startsWith('wss:') ? 'WSS' : 'Local WS') +
+      ' · Media ' + (secure ? 'DTLS-SRTP' : 'pending') +
+      ' · Chat and signs ' + (data ? 'DTLS' : 'pending'));
+  }
+  const timer = setInterval(report, 500);
 
   function register(channel) {
     const {label} = channel;
@@ -78,7 +92,7 @@ export function call({room, role, stream, status, remote, message, structured, p
     return peer;
   }
 
-  socket.onopen = () => signal({type:'join', role, room});
+  socket.onopen = () => signal({type:'join', role, room, token, code});
   // Serialize SDP and ICE work so an early candidate waits for setRemoteDescription.
   let pending = Promise.resolve();
   socket.onmessage = event => {
@@ -88,7 +102,7 @@ export function call({room, role, stream, status, remote, message, structured, p
       switch (packet.type) {
         case 'error': return fail(packet.message);
         case 'left': reset(); status('Peer left · Waiting'); return;
-        case 'waiting': status('Waiting'); return;
+        case 'waiting': security('Your invitation verified · Waiting for peer'); status('Waiting'); return;
         case 'ready': {
           const peer = connect();
           if (role === 'patient') {
@@ -107,7 +121,7 @@ export function call({room, role, stream, status, remote, message, structured, p
       }
     }).catch(() => { if (!ended) fail('Connection setup failed. Leave and join again.'); });
   };
-  socket.onclose = () => { if (!ended) fail('Signaling disconnected. Check the server and rejoin.'); };
+  socket.onclose = () => { if (!ended) fail('Consultation closed. Request a fresh invitation.'); };
   return {
     async pauseVideo(value) {
       if (!videoSender) throw Error('No peer');
@@ -126,6 +140,8 @@ export function call({room, role, stream, status, remote, message, structured, p
     },
     close() {
       ended = true;
+      clearInterval(timer);
+      security('Closed');
       reset();
       socket.close();
     }

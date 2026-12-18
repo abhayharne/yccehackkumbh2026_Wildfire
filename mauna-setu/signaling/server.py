@@ -4,12 +4,14 @@ import asyncio
 import json
 import logging
 import re
-import socket
+import hashlib
+import secrets
+import ssl
+import time
 from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Response
@@ -42,9 +44,9 @@ rooms = {}
 
 def page(connection, request):
     path = urlsplit(request.path).path
-    if path == "/signal":
+    if request.path == "/signal":
         return None
-    if path not in PAGES:
+    if 'Upgrade' in request.headers or path not in PAGES:
         return connection.respond(HTTPStatus.NOT_FOUND, "Unknown page")
     file = WEB / PAGES[path]
     if not file.is_file():
@@ -68,20 +70,25 @@ async def send(ws, kind, **fields):
 async def signal(ws):
     try:
         join = json.loads(await asyncio.wait_for(ws.recv(), 15))
-    except (ValueError, TimeoutError, ConnectionClosed):
+    except (ValueError, RecursionError, TimeoutError, ConnectionClosed):
         return
     if not isinstance(join, dict) or join.get("type") != "join":
         return
     name, role = join.get("room"), join.get("role")
-    if (role not in ("patient", "doctor") or not isinstance(name, str)
-            or not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", name)):
-        await send(ws, "error", message="Invalid room or role.")
+    token, code = join.get("token"), join.get("code")
+    entry = rooms.get(name) if isinstance(name, str) else None
+    if (not entry or role not in ("patient", "doctor")
+            or role not in entry["credentials"]
+            or time.monotonic() >= entry["deadline"]
+            or not isinstance(token, str) or not isinstance(code, str)
+            or not secrets.compare_digest(entry["credentials"][role], digest(token, code))):
+        await send(ws, "error", message="Invalid, used or expired invitation.")
         return
 
-    room = rooms.setdefault(name, {})
-    if role in room:
-        await send(ws, "error", message=f"The {role} seat is already taken.")
-        return
+    # No await between the check and consumption of a seat.
+    del entry["credentials"][role]
+    del join, token, code
+    room = entry["peers"]
     room[role] = ws
     other = "doctor" if role == "patient" else "patient"
     try:
@@ -98,72 +105,82 @@ async def signal(ws):
             allowed = ("ice-candidate", "offer" if role == "patient" else "answer")
             peer = room.get(other)
             if peer and packet.get("type") in allowed:
-                await peer.send(json.dumps(packet))
-    except (ValueError, ConnectionClosed):
+                kind = packet["type"]
+                if kind == "ice-candidate":
+                    candidate = packet.get("candidate")
+                    if not isinstance(candidate, dict) or not isinstance(candidate.get("candidate"), str):
+                        return
+                    await send(peer, kind, candidate=candidate)
+                else:
+                    desc = packet.get("description")
+                    if (not isinstance(desc, dict) or desc.get("type") != kind
+                            or not isinstance(desc.get("sdp"), str)):
+                        return
+                    await send(peer, kind, description={"type": kind, "sdp": desc["sdp"]})
+    except (ValueError, RecursionError, ConnectionClosed):
         pass
     finally:
-        del room[role]
-        if not room:
-            del rooms[name]
-        else:
-            try:
-                await send(room[other], "left")
-            except ConnectionClosed:
-                pass
+        await retire(name, entry, ws)
 
 
-async def bridge(local, upstream):
-    """Keep browser permissions on localhost while forwarding only signaling."""
-    async def copy(source, destination):
-        async for packet in source:
-            await destination.send(packet)
+def digest(token, code):
+    return hashlib.sha256(json.dumps([token, code]).encode()).digest()
 
-    try:
-        async with connect(upstream, open_timeout=5, compression=None) as remote:
-            tasks = [asyncio.create_task(copy(local, remote)),
-                     asyncio.create_task(copy(remote, local))]
-            try:
-                await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            finally:
-                for task in tasks:
-                    task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
-    except (OSError, TimeoutError, ConnectionClosed):
-        await send(local, "error", message="Cannot reach the host. Check its IP and Wi-Fi.")
+
+async def retire(name, entry, leaving=None):
+    if rooms.get(name) is not entry:
+        return
+    del rooms[name]
+    entry["credentials"].clear()
+    entry["timer"].cancel()
+    peers = list(entry["peers"].values())
+    entry["peers"].clear()
+    await asyncio.gather(*(peer.close(1000, "Consultation ended")
+                           for peer in peers if peer is not leaving))
+
+
+def issue(origin, lifetime=3600):
+    name = secrets.token_urlsafe(18)
+    entry = rooms[name] = dict(credentials={}, peers={}, deadline=time.monotonic()+lifetime)
+    entry["timer"] = asyncio.get_running_loop().call_later(
+        lifetime, lambda: asyncio.create_task(retire(name, entry)))
+    invitations = {}
+    for role in ("patient", "doctor"):
+        token = secrets.token_urlsafe(32)
+        code = secrets.token_hex(8)
+        entry["credentials"][role] = digest(token, code)
+        invitations[role] = (f"{origin}/{role}?room={name}#{token}", code)
+    return invitations
 
 
 async def main(args):
-    host = "0.0.0.0" if args.lan else "127.0.0.1"
-    port = args.port
-    origins = [f"http://{h}:{port}" for h in ("localhost", "127.0.0.1")]
-    if args.lan:
-        origins.append(None)  # Second laptop's Python relay has no browser Origin.
-
-    async def handle(ws):
-        if args.connect:
-            await bridge(ws, f"ws://{args.connect}/signal")
-        else:
-            await signal(ws)
-
-    async with serve(handle, host, port, process_request=page, origins=origins,
-                     max_size=65536, compression=None):
-        if args.lan:
-            print("Private LAN demo only. Other laptop runs one of these commands:")
-            for ip in set(socket.gethostbyname_ex(socket.gethostname())[2]):
-                if not ip.startswith("127."):
-                    print(f"python signaling/server.py --connect {ip}:{port}")
-        for role in ("patient", "doctor"):
-            print(f"http://127.0.0.1:{port}/{role}?room=demo", flush=True)
-        await asyncio.Future()
+    tls = None
+    if args.origin:
+        if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(:[0-9]+)?", args.origin):
+            raise SystemExit("Use the exact HTTPS origin without a trailing slash")
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.minimum_version = ssl.TLSVersion.TLSv1_2
+        tls.load_cert_chain(args.cert, args.key)
+    origin = args.origin or f"http://127.0.0.1:{args.port}"
+    host = "0.0.0.0" if tls else "127.0.0.1"
+    async with serve(signal, host, args.port, process_request=page, origins=[origin],
+                     ssl=tls, max_size=65536, compression=None):
+        for role, (url, code) in issue(origin).items():
+            print(role, url, "Separate verification code", code, flush=True)
+        while rooms:
+            await asyncio.sleep(1)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=5173)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--lan", action="store_true", help="Host on a trusted private network")
-    mode.add_argument("--connect", metavar="HOST:PORT", help="Use another laptop's signaling server")
+    parser.add_argument("--origin")
+    parser.add_argument("--cert")
+    parser.add_argument("--key")
+    args = parser.parse_args()
+    if any((args.origin, args.cert, args.key)) and not all((args.origin, args.cert, args.key)):
+        parser.error("Provide --origin, --cert and --key together")
     try:
-        asyncio.run(main(parser.parse_args()))
+        asyncio.run(main(args))
     except KeyboardInterrupt:
         pass
