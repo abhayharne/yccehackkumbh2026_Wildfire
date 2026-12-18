@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAUNA Setu</title>
+<link rel="stylesheet" href="/src/style.css">
+<link rel="icon" href="data:,">
+<script type="module" src="/src/app.js"></script>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#087b69" stroke="none"/><path d="M9 28V13l11 11 11-11v15M9 21q11-16 22 0" stroke="white" stroke-width="2.6"/></svg>MAUNA <span>Setu</span></div>
+  <div class="tag">Test call</div>
+</div></header>
+<main class="wrap">
+  <div class="top"><h1 id="title"></h1><div class="room">Room <strong id="room"></strong></div><a id="counterpart" target="_blank" rel="noopener"></a></div>
+  <p id="error" role="alert"></p>
+  <div class="grid">
+    <section class="call" aria-label="Call">
+      <div class="stage">
+        <div class="placeholder">
+          <svg class="person" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="16" r="8"/><path d="M9 40v-3a15 9 0 0 1 30 0v3"/></svg>
+          <h2 id="headline"></h2><p id="hint"></p>
+        </div>
+        <video id="remote" autoplay playsinline aria-label="Other participant"></video>
+        <span id="status" role="status"></span>
+        <span id="other"></span>
+        <div class="pip">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M9 5h6a2 2 0 0 1 2 2v3l5-3v10l-5-3M4 5a2 2 0 0 0-2 2v10q0 2 2 2h11q2 0 2-2"/></svg>
+          <video id="local" autoplay playsinline muted aria-label="Camera preview"></video><span>You</span>
+        </div>
+        <button hidden id="resume">Play incoming call</button>
+      </div>
+      <div class="bar">
+        <button id="join"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></svg>Join call</button>
+        <div id="controls" hidden>
+          <button id="mic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg><span>Mute</span></button>
+          <button id="cam"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></svg><span>Stop video</span></button>
+          <button id="leave">Leave</button>
+        </div>
+      </div>
+    </section>
+    <section class="chat" aria-label="Call chat">
+      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11q0 2-2 2H9l-6 4zM8 9h8m-8 4h5"/></svg>Call chat</h2>
+      <div class="thread">
+        <div id="empty"><svg viewBox="0 0 80 64" aria-hidden="true"><path d="M35 28h30q8 0 8 8v22l-11-6H35q-6 0-6-6V34q0-6 6-6z" fill="#d1eae4" stroke="none"/><path d="M9 15q0-8 8-8h31q8 0 8 8v16q0 8-8 8H21L9 46z" fill="#ecfaf6"/><path d="M21 19h23M21 27h15"/></svg>
+        <strong>No messages yet</strong><p id="chatHint"></p></div>
+        <div id="log" role="log" aria-label="Messages"></div>
+      </div>
+      <form id="composer"><input disabled id="text" maxlength="1000" autocomplete="off" aria-label="Message" placeholder="Type a message…"><button id="send" disabled aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l19 9-19 9 3-9zM6 12h15"/></svg></button></form>
+    </section>
+  </div>
+  <section class="motion" aria-label="Movement tracking">
+    <canvas id="skeleton" width="640" height="360" aria-label="Live movement skeleton"></canvas>
+    <div class="motionBody">
+      <h2 id="trackTitle"></h2>
+      <p id="trackDescription"></p>
+      <strong id="trackNote" role="status"></strong>
+      <div id="trackingTools" hidden>
+        <button id="tracking" disabled>Start tracking</button>
+        <button id="pauseVideo" disabled>Skeleton only</button>
+      </div>
+      <small id="localState"></small>
+    </div>
+  </section>
+  <footer><div class="channels">Data channels <span id="msg">Chat</span><span id="kp">Keypoints</span><span id="ping">Ping</span></div><div>Demo only · Use fictional details</div></footer>
+</main>
+</body></html>

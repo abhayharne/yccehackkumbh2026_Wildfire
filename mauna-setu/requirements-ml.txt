@@ -1,0 +1,9 @@
+-r requirements.txt
+torch
+mediapipe
+opencv-python
+numpy
+fastapi
+uvicorn
+scikit-learn
+jiwer

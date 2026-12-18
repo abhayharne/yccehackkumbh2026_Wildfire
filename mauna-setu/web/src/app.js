@@ -1,0 +1,163 @@
+import {setupTracking} from './tracking.js';
+import {call} from './webrtc.js';
+
+const $ = id => document.getElementById(id);
+const role = location.pathname === '/doctor' ? 'doctor' : 'patient';
+const tracker = setupTracking(role);
+const other = role === 'doctor' ? 'patient' : 'doctor';
+const name = word => word[0].toUpperCase() + word.slice(1);
+const room = new URLSearchParams(location.search).get('room') ?? 'demo';
+const valid = /^[a-zA-Z0-9_-]{1,48}$/.test(room);
+let stream, session, attempt = 0;
+
+document.title = name(role) + ' · MAUNA Setu';
+$('title').textContent = name(role) + ' view';
+$('room').textContent = valid ? room : 'Invalid';
+$('other').textContent = name(other);
+$('counterpart').href = '/' + other + '?room=' + encodeURIComponent(valid ? room : 'demo');
+$('counterpart').textContent = 'Open ' + other + ' view ↗';
+$('join').disabled = !valid;
+if (!valid) $('error').textContent = 'Room names need 1–48 letters, numbers, underscores or hyphens.';
+
+function status(value) {
+  if (value.includes('left')) clearChat();
+  $('status').textContent = value;
+  document.body.dataset.state = value;
+  $('headline').textContent = value === 'Ready' ? 'Ready to connect?' :
+    value.includes('Waiting') ? 'Waiting for the ' + other : value;
+  $('hint').textContent = value === 'Ready' ? 'Join to turn on your camera and microphone.' :
+    value.includes('Waiting') ? 'Keep this tab open while they join the same room.' :
+    value === 'Connected' ? 'The remote video is starting.' : 'Setting up your call…';
+}
+
+function showChannels(links) {
+  for (const key of ['kp','msg','ping']) {
+    const open = links[key]?.readyState === 'open';
+    $(key).classList.toggle('open', open);
+    $(key).title = key + (open ? ' open' : ' closed');
+  }
+  tracker.setChannel(links.kp);
+
+  const online = links.msg?.readyState === 'open';
+  $('text').disabled = $('send').disabled = !online;
+  $('chatHint').textContent = online ? 'Send a message to the ' + other + '.' : 'Chat opens when both people join.';
+}
+
+function remote(media) {
+  if ($('remote').srcObject === media) return;
+  $('remote').srcObject = media;
+  $('resume').hidden = true;
+  if (media) $('remote').play().catch(() => {
+    if ($('remote').srcObject === media) $('resume').hidden = false;
+  });
+}
+$('resume').onclick = async () => { await $('remote').play(); $('resume').hidden = true; };
+
+function bubble(text, mine = false) {
+  $('empty').hidden = true;
+  const div = document.createElement('div');
+  div.className = mine ? 'bubble mine' : 'bubble';
+  const by = document.createElement('strong');
+  by.textContent = mine ? 'You' : name(other);
+  div.append(by, document.createTextNode(text));
+  $('log').append(div);
+  div.scrollIntoView({block:'nearest'});
+}
+$('composer').onsubmit = e => {
+  e.preventDefault();
+  const text = $('text').value.trim();
+  if (text && session?.send(text)) {
+    bubble(text, true);
+    $('text').value = '';
+  }
+};
+
+function clearChat() {
+  $('log').replaceChildren();
+  $('empty').hidden = false;
+  $('text').value = '';
+}
+
+function leave(reason = '') {
+  attempt++;
+  tracker.stop();
+  $('tracking').disabled=true;
+  paused=false;
+  pauseLabel();
+  session?.close();
+  session = null;
+  stream?.getTracks().forEach(track => track.stop());
+  stream = $('local').srcObject = null;
+  $('join').disabled = !valid;
+  $('join').hidden = false;
+  $('controls').hidden = true;
+  clearChat();
+  $('error').textContent = reason;
+  status('Ready');
+}
+
+function toggle(kind, button) {
+  const track = stream.getTracks().find(t => t.kind === kind);
+  track.enabled = !track.enabled;
+  button.setAttribute('aria-pressed', String(!track.enabled));
+  button.lastElementChild.textContent = kind === 'audio' ?
+    (track.enabled ? 'Mute' : 'Unmute') : (track.enabled ? 'Stop video' : 'Start video');
+}
+
+$('mic').onclick = () => toggle('audio', $('mic'));
+let paused=false;
+function pauseLabel() {
+  $('pauseVideo').textContent=paused?'Resume video sharing':'Skeleton only';
+  $('pauseVideo').setAttribute('aria-pressed',String(paused));
+}
+$('pauseVideo').onclick=async()=>{
+  const current=session;
+  $('pauseVideo').disabled=true;
+  try {
+    await current.pauseVideo(!paused);
+    if (session!==current) return;
+    paused=!paused;
+    pauseLabel();
+  } catch {
+    if (session===current) $('error').textContent='Could not change video sharing. Try again once connected.';
+  } finally {
+    tracker.updateButton();
+  }
+};
+$('cam').onclick = () => {
+  toggle('video', $('cam'));
+  const off = !stream.getVideoTracks()[0].enabled;
+  if (off) tracker.stop();
+  $('tracking').disabled=off;
+};
+$('leave').onclick = () => leave();
+window.addEventListener('pagehide', () => leave());
+$('join').onclick = async () => {
+  if (!navigator.mediaDevices?.getUserMedia) return leave('Open this page on localhost for camera access.');
+  const ticket = ++attempt;
+  $('error').textContent = '';
+  $('join').disabled = true;
+  status('Allow camera and mic');
+  try {
+    const media = await navigator.mediaDevices.getUserMedia({
+      video:{width:{ideal:960},height:{ideal:540},frameRate:{ideal:30}}, audio:true
+    });
+    if (ticket !== attempt) return media.getTracks().forEach(track => track.stop());
+    stream = $('local').srcObject = media;
+    for (const track of stream.getTracks()) track.onended = () => leave('A media device disconnected. Please rejoin.');
+    $('join').hidden = true;
+    $('controls').hidden = false;
+    $('tracking').disabled = false;
+    for (const id of ['mic','cam']) $(id).setAttribute('aria-pressed','false');
+    $('mic').lastElementChild.textContent = 'Mute';
+    $('cam').lastElementChild.textContent = 'Stop video';
+    status('Connecting');
+    session = call({room, role, stream, status, remote, message:bubble, channels:showChannels, fail:leave});
+  } catch (err) {
+    if (ticket === attempt) leave(err.name === 'NotAllowedError' ?
+      'Camera or microphone access denied. Allow both in site settings and retry.' :
+      'Camera or microphone unavailable. Check both devices and close other camera apps.');
+  }
+};
+status('Ready');
+showChannels({});

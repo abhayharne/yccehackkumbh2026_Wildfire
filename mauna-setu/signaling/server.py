@@ -1,0 +1,164 @@
+"""Local call page and two-party WebRTC signaling. No recordings or chat logs."""
+import argparse
+import asyncio
+import json
+import logging
+import re
+import socket
+from http import HTTPStatus
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from websockets.asyncio.client import connect
+from websockets.asyncio.server import serve
+from websockets.exceptions import ConnectionClosed
+from websockets.http11 import Response
+from websockets.datastructures import Headers
+
+class IgnoreEmptyConnections(logging.Filter):
+    def filter(self, record):
+        # Chrome may abandon an unused preconnected TCP socket.
+        return not (record.exc_info and
+                    isinstance(record.exc_info[1].__cause__, EOFError) and
+                    str(record.exc_info[1].__cause__) == "connection closed while reading HTTP request line")
+
+
+logging.getLogger("websockets.server").addFilter(IgnoreEmptyConnections())
+WEB = Path(__file__).resolve().parents[1] / "web"
+PAGES = {"/": "index.html", "/patient": "index.html", "/doctor": "index.html",
+         "/src/app.js": "src/app.js", "/src/webrtc.js": "src/webrtc.js",
+         "/src/style.css": "src/style.css"}
+for item in ('holistic.js','tracking.js','skeleton.js','layout.json'):
+    PAGES['/src/' + item] = 'src/' + item
+for item in ('vision_bundle.mjs','holistic_landmarker.task','wasm/vision_wasm_internal.js',
+             'wasm/vision_wasm_internal.wasm','wasm/vision_wasm_nosimd_internal.js',
+             'wasm/vision_wasm_nosimd_internal.wasm'):
+    PAGES['/vendor/' + item] = 'vendor/' + item
+TYPES = {".json":"application/json", ".mjs":"text/javascript", ".task":"application/octet-stream",
+         ".wasm":"application/wasm", ".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
+rooms = {}
+
+
+def page(connection, request):
+    path = urlsplit(request.path).path
+    if path == "/signal":
+        return None
+    if path not in PAGES:
+        return connection.respond(HTTPStatus.NOT_FOUND, "Unknown page")
+    file = WEB / PAGES[path]
+    if not file.is_file():
+        return connection.respond(HTTPStatus.NOT_FOUND, "Run python setup_tracking.py")
+    body = file.read_bytes()
+    headers = Headers({"Content-Type": TYPES[file.suffix] + "; charset=utf-8",
+                       "Content-Length": str(len(body)), "Cache-Control": "no-store",
+                       "Connection": "close", "Referrer-Policy": "no-referrer",
+                       "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; connect-src 'self' ws://localhost:* ws://127.0.0.1:*; media-src 'self' blob:; frame-ancestors 'none'"})
+    return Response(200, "OK", headers, body)
+
+
+async def send(ws, kind, **fields):
+    await ws.send(json.dumps({"type": kind, **fields}))
+
+
+async def signal(ws):
+    try:
+        join = json.loads(await asyncio.wait_for(ws.recv(), 15))
+    except (ValueError, TimeoutError, ConnectionClosed):
+        return
+    if not isinstance(join, dict) or join.get("type") != "join":
+        return
+    name, role = join.get("room"), join.get("role")
+    if (role not in ("patient", "doctor") or not isinstance(name, str)
+            or not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", name)):
+        await send(ws, "error", message="Invalid room or role.")
+        return
+
+    room = rooms.setdefault(name, {})
+    if role in room:
+        await send(ws, "error", message=f"The {role} seat is already taken.")
+        return
+    room[role] = ws
+    other = "doctor" if role == "patient" else "patient"
+    try:
+        if other in room:
+            # Always prepare the responder before asking the patient for an offer.
+            await send(room["doctor"], "ready")
+            await send(room["patient"], "ready")
+        else:
+            await send(ws, "waiting")
+        async for raw in ws:
+            packet = json.loads(raw)
+            if not isinstance(packet, dict):
+                continue
+            allowed = ("ice-candidate", "offer" if role == "patient" else "answer")
+            peer = room.get(other)
+            if peer and packet.get("type") in allowed:
+                await peer.send(json.dumps(packet))
+    except (ValueError, ConnectionClosed):
+        pass
+    finally:
+        del room[role]
+        if not room:
+            del rooms[name]
+        else:
+            try:
+                await send(room[other], "left")
+            except ConnectionClosed:
+                pass
+
+
+async def bridge(local, upstream):
+    """Keep browser permissions on localhost while forwarding only signaling."""
+    async def copy(source, destination):
+        async for packet in source:
+            await destination.send(packet)
+
+    try:
+        async with connect(upstream, open_timeout=5, compression=None) as remote:
+            tasks = [asyncio.create_task(copy(local, remote)),
+                     asyncio.create_task(copy(remote, local))]
+            try:
+                await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+    except (OSError, TimeoutError, ConnectionClosed):
+        await send(local, "error", message="Cannot reach the host. Check its IP and Wi-Fi.")
+
+
+async def main(args):
+    host = "0.0.0.0" if args.lan else "127.0.0.1"
+    port = args.port
+    origins = [f"http://{h}:{port}" for h in ("localhost", "127.0.0.1")]
+    if args.lan:
+        origins.append(None)  # Second laptop's Python relay has no browser Origin.
+
+    async def handle(ws):
+        if args.connect:
+            await bridge(ws, f"ws://{args.connect}/signal")
+        else:
+            await signal(ws)
+
+    async with serve(handle, host, port, process_request=page, origins=origins,
+                     max_size=65536, compression=None):
+        if args.lan:
+            print("Private LAN demo only. Other laptop runs one of these commands:")
+            for ip in set(socket.gethostbyname_ex(socket.gethostname())[2]):
+                if not ip.startswith("127."):
+                    print(f"python signaling/server.py --connect {ip}:{port}")
+        for role in ("patient", "doctor"):
+            print(f"http://127.0.0.1:{port}/{role}?room=demo", flush=True)
+        await asyncio.Future()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=5173)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--lan", action="store_true", help="Host on a trusted private network")
+    mode.add_argument("--connect", metavar="HOST:PORT", help="Use another laptop's signaling server")
+    try:
+        asyncio.run(main(parser.parse_args()))
+    except KeyboardInterrupt:
+        pass

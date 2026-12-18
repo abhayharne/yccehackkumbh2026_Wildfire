@@ -1,0 +1,57 @@
+{
+  "body": [
+    "HEAD",
+    "EYE",
+    "EAR",
+    "THROAT",
+    "CHEST",
+    "STOMACH",
+    "BACK",
+    "LEG",
+    "HAND",
+    "TOOTH"
+  ],
+  "symptoms": [
+    "PAIN",
+    "FEVER",
+    "COUGH",
+    "COLD",
+    "VOMIT",
+    "DIZZY",
+    "BLEEDING",
+    "BREATHE-DIFFICULT",
+    "WEAK",
+    "ITCH"
+  ],
+  "time": [
+    "TODAY",
+    "YESTERDAY",
+    "DAY",
+    "WEEK",
+    "MONTH",
+    "TWO",
+    "THREE",
+    "MORNING",
+    "NIGHT"
+  ],
+  "medical": [
+    "MEDICINE",
+    "ALLERGY",
+    "DOCTOR",
+    "HOSPITAL",
+    "INJECTION",
+    "PREGNANT",
+    "DIABETES"
+  ],
+  "conversation": [
+    "YES",
+    "NO",
+    "HELLO",
+    "THANK-YOU",
+    "HELP",
+    "I",
+    "YOU",
+    "GIVE",
+    "TAKE"
+  ]
+}
