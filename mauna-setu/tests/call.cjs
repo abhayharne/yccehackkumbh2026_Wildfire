@@ -11,7 +11,7 @@ async function start(port, ...args) {
   await Promise.race([once(proc.stdout,'data'), once(proc,'exit').then(() => {throw Error('Server startup failed')})]);
 }
 async function startReceiver() {
-  const script = "import asyncio\nfrom recognizer.server import listener\nasync def run():\n async with listener(15173):\n  print('ready',flush=True)\n  await asyncio.Future()\nasyncio.run(run())";
+  const script = "import asyncio\nfrom recognizer.server import listener\nasync def run():\n async with listener(15173,model_path=None):\n  print('ready',flush=True)\n  await asyncio.Future()\nasyncio.run(run())";
   const proc=spawn(process.env.PYTHON || 'python',['-c',script],{stdio:['ignore','pipe','inherit'],windowsHide:true});
   servers.push(proc);
   await Promise.race([once(proc.stdout,'data'),once(proc,'exit').then(()=>{throw Error('Receiver failed')})]);
@@ -69,6 +69,13 @@ async function exercise() {
           };
         }
 
+        const NativeSocket = window.WebSocket;
+        window.WebSocket = class extends NativeSocket {
+          constructor(...args) {
+            super(...args);
+            if (this.url.endsWith(':8000/ws')) window.landmarkReceiver = this;
+          }
+        };
         const Original = window.RTCPeerConnection;
         window.RTCPeerConnection = class extends Original {
           constructor(...args) {
@@ -144,6 +151,14 @@ async function exercise() {
     await patient.click('#tracking');
     await patient.waitForFunction(()=>document.querySelector('#localState').textContent.includes('active'));
     await doctor.waitForFunction(()=>document.querySelector('#trackNote').textContent.includes('2 hands'));
+    await patient.evaluate(()=>{
+      const data=JSON.stringify({type:'draft',words:[{gloss:'FIXTURE_ONLY',score:0.876}]});
+      window.landmarkReceiver.dispatchEvent(new MessageEvent('message',{data}));
+    });
+    assert.equal(await patient.locator('#gloss').innerText(),'FIXTURE_ONLY 88%');
+    assert.equal(await doctor.locator('#gloss').textContent(),'');
+    assert.equal(await doctor.locator('#log').filter({hasText:'FIXTURE_ONLY'}).count(),0);
+    console.log('PASS: unconfirmed test draft appears only on the patient screen');
     await patient.click('#pauseVideo');
     await patient.waitForFunction(()=>document.querySelector('#pauseVideo').getAttribute('aria-pressed')==='true');
     assert.ok(await patient.evaluate(()=>window.peer.getSenders().every(s=>s.track?.kind!=='video') &&
@@ -155,6 +170,8 @@ async function exercise() {
     await patient.waitForFunction(()=>window.peer.getSenders().some(s=>s.track?.kind==='video'));
     await patient.click('#tracking');
     await doctor.waitForFunction(()=>document.querySelector('#trackNote').textContent.includes('Waiting'));
+    assert.equal(await patient.locator('#draft').isVisible(),false);
+    assert.equal(await patient.locator('#gloss').textContent(),'');
     console.log('PASS: synthetic detector, real WebSocket receiver, moving remote canvas without outgoing video, resume and stale clearing');
     for (const [button,kind] of [['mic','audio'],['cam','video']]) {
       for (const expected of [false,true]) {

@@ -43,10 +43,21 @@ export function setupTracking(role) {
     const socket=local=new WebSocket('ws://127.0.0.1:8000/ws');
     $('localState').textContent='Connecting to local receiver';
     socket.onmessage=e=>{
-      if (socket===local && e.data==='received') $('localState').textContent='Local receiver active';
+      if (socket!==local || !active) return;
+      if (e.data==='received') {
+        $('localState').textContent='Local receiver active · No trained model';
+      } else if (e.data==='recognizing') {
+        $('localState').textContent='Recognition active · Lower both hands to finish';
+      } else {
+        const packet=JSON.parse(e.data);
+        if (packet.type!=='draft') return;
+        $('gloss').textContent=packet.words.map(w=>w.gloss+' '+Math.round(w.score*100)+'%').join('  ·  ');
+        $('draft').hidden=false;
+      }
     };
     socket.onclose=()=>{
       if(socket!==local || !active) return;
+      $('draft').hidden=true;
       $('localState').textContent='Local receiver offline · Retrying';
       retry=setTimeout(connectLocal,3000);
     };
@@ -67,6 +78,8 @@ export function setupTracking(role) {
     local=null;
     button.textContent='Start tracking';
     $('localState').textContent='';
+    $('gloss').textContent='';
+    $('draft').hidden=true;
     clear();
   }
   function failed(error) {
