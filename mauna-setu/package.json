@@ -2,6 +2,7 @@
   "name": "mauna-setu",
   "private": true,
   "scripts": { "test": "node --test \"tests/*.test.mjs\" && node tests/call.cjs",
+    "test:avatar": "node tests/avatar-browser.cjs",
     "test:unit": "node --test \"tests/*.test.mjs\"" },
   "devDependencies": { "playwright-core": "1.64.1" }
 }

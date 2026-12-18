@@ -136,8 +136,28 @@ body.attention::after{content:"";position:fixed;inset:0;border:12px solid #ffe14
 
 .ret,.lat{margin-top:18px;background:white;border:1px solid var(--line);border-radius:18px;padding:16px}
 .ret{display:flex;gap:24px;align-items:flex-start}
-.avatarBox{flex:0 0 min(38%,420px)}
-#avatar{display:block;width:100%;aspect-ratio:1;background:#142f35;border-radius:12px}
+.visuals{display:flex;background:#102831}
+.visuals .stage{flex:1;min-width:0}
+.avatarBox{flex:0 0 46%;position:relative;display:grid;place-items:center;overflow:hidden;
+  color:white;background:radial-gradient(ellipse at 50% 44%,#32616b,#102831 83%);border-left:1px solid #ffffff24}
+.avatarFrame{width:100%;position:relative;aspect-ratio:1}
+.avatarFrame canvas{position:absolute;inset:0;width:100%;height:100%}
+#figure{mask-image:linear-gradient(black 95%,transparent)}
+#motionType,#motionLabel{position:absolute;max-width:96%;text-align:center;border-radius:18px;
+  background:#081e28e6;padding:5px 12px;line-height:1.25;font-weight:600}
+#motionType{top:10px;font-size:13px;color:#b2f3e6}
+#motionLabel{bottom:12px;font-size:17px;color:#ffe14a;overflow-wrap:anywhere}
+#motionLabel:empty{display:none}
+#previewTools{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;background:#102831;padding:10px}
+#previewTools select{max-width:100%;font:inherit;border-radius:9px;padding:8px;color:#152f34}
+#previewMotion{min-height:40px;padding:0 14px;background:#a9efde;color:#103d39}
+@media(max-width:560px){
+  .visuals:has(.avatarBox:not([hidden])){flex-direction:column}
+  .visuals:has(.avatarBox:not([hidden])) .stage{flex:0 0 220px}
+  .avatarFrame{max-width:330px}
+  #motionType{top:5px;font-size:12px}
+  #motionLabel{bottom:6px}
+}
 .retBody{flex:1;min-width:0}
 .ret h2,.lat h2{font-size:20px}
 .ret h3{font-size:15px;margin:14px 0 6px;color:#385658}
@@ -168,7 +188,7 @@ body.attention::after{content:"";position:fixed;inset:0;border:12px solid #ffe14
 .lat tr.sub td:first-child{padding-left:26px;color:#506869}
 .lat tr[data-state=pass] td:last-child{color:#0b6a43;font-weight:700}
 .lat tr[data-state=fail] td:last-child{color:#a3251f;font-weight:700}
-@media(max-width:850px){.ret{flex-direction:column}.avatarBox{flex:none;width:100%;max-width:360px}}
+@media(max-width:850px){.ret{flex-direction:column}.retBody{width:100%}}
 
 #singleSign{margin:12px 0;padding:16px;background:#edf8f6;border-radius:12px}
 #singleSign p{margin:6px 0 12px;line-height:1.45}

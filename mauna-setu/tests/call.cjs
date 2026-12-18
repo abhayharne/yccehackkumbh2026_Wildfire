@@ -242,8 +242,13 @@ async function exercise() {
     await doctor.waitForFunction(()=>Number(document.querySelector('#latRows tr[data-kind="d2p_caption"]').children[2].textContent)>=5);
     assert.equal((await rowState(patient,'d2p_caption')).state,'pass');
     assert.equal((await rowState(doctor,'d2p_caption')).state,'pass');
-    assert.ok((await rowState(patient,'d2p_signs')).n>=3);
-    assert.notEqual((await rowState(patient,'d2p_signs')).state,'fail');
+    const motion = await rowState(patient,'d2p_signs');
+    if (await patient.isVisible('#figure')) {
+      assert.ok(motion.n>=3);
+      assert.notEqual(motion.state,'fail');
+    } else {
+      assert.equal(motion.n,0,'No motion latency samples for text-only playback');
+    }
     console.log('PASS: doctor typing -> live captions, glosses, caption-only fallback, alert flash, size/colour controls');
     console.log('PASS: clock sync and doctor-to-patient latency measured on both screens (caption and sign start)');
 

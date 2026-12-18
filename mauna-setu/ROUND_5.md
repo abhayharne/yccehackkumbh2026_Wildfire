@@ -2,9 +2,9 @@
 
 ## What you can demonstrate today
 
-Two laptops, one call. The doctor speaks or types. The patient sees large high-contrast captions, a screen flash, the doctor's sentence as an ordered list of signs, and a skeleton avatar that replays recorded signs. The patient's confirmed sentences reach the doctor with the signs and confidence behind them and are read aloud. Both screens show a live latency table with a pass or fail verdict against the 1.5 s and 1.2 s targets, and can export every sample as CSV.
+Two laptops, one call. The doctor speaks or types. The patient sees large high-contrast captions, a screen flash, the doctor's sentence as an ordered list of signs, and a 3D demo or recorded skeleton playback. The patient's confirmed sentences reach the doctor with the signs and confidence behind them and are read aloud. Both screens show a live latency table with a pass or fail verdict against the 1.5 s and 1.2 s targets, and can export every sample as CSV.
 
-**Evidence boundary.** The automated tests ran both browsers on one computer, so the latencies they print measure loopback, not a real network. The recogniser has no trained ISL model yet, so sign-to-doctor latency has been measured only with the recogniser bypassed. The avatar has no motion until real signs are recorded and `python -m training.build_avatar_clips` runs. Until then it shows the gloss sequence as text and says so on screen. Nothing here establishes accuracy or clinical reliability.
+**Evidence boundary.** The automated tests ran both browsers on one computer, so the latencies they print measure loopback, not a real network. The recogniser has no trained ISL model yet, so sign-to-doctor latency has been measured only with the recogniser bypassed. The built-in gestures are unverified approximations. The optional skeleton playback requires local recordings. Nothing here establishes accuracy or clinical reliability.
 
 ## Run it
 
@@ -17,7 +17,7 @@ Set-Location .\MAUNA-GPU
 
 1. Open the [doctor](http://127.0.0.1:5173/doctor?room=demo) and [patient](http://127.0.0.1:5173/patient?room=demo) pages on that laptop. Join both. Use headphones.
 2. Under **Speak to the patient**, select **Local Whisper · Hindi / Hinglish** or **Local Whisper · English** and press **Start captions**. A short pause completes a phrase. Typing works independently.
-3. Check the patient's caption bar and sign panel. Unknown or unsafe wording uses the full caption. Real motion requires recordings and `python -m training.build_avatar_clips`.
+3. Check the patient's caption bar and sign panel. Unknown or unsafe wording uses the full caption. Try **Preview signs** on the patient page before joining, then type “Do you have a headache?” on the doctor side after joining.
 4. **Stop captions** keeps the call microphone active. Muting the call stops captioning. Unmute and start captions again to resume.
 
 For two laptops or patient-side recognition, see the [GPU launcher guide](../MAUNA-GPU/README.txt). The combined launcher starts the call page and speech service only.
@@ -62,7 +62,7 @@ The doctor-side dictionary contains 188 draft labels including the 45 labels in 
 | Take one tablet twice a day. | Full caption only |
 | Do not take 0.5 mg after food. | Full caption only |
 
-The caption always carries the original transcript within the 500-character message limit. The doctor sees a warning for longer speech results. Type up to 300 characters at once. If any sentence contains an unknown word, a detected dose or medication instruction, or exceeds the playback limits, the whole message uses captions only. The patient sees the full wording, earlier playback stops and replay is disabled until a new playable message arrives. The doctor sees the reason. For a supported sentence with any missing motion clip, all its labels play as text.
+The caption always carries the original transcript within the 500-character message limit. The doctor sees a warning for longer speech results. Type up to 300 characters at once. If any sentence contains an unknown word, a detected dose or medication instruction, or exceeds the playback limits, the whole message uses captions only. The patient sees the full wording, earlier playback stops and replay is disabled until a new playable message arrives. The doctor sees the reason. If no single motion source covers the whole message, all its labels play as text.
 
 These rules are experimental. They can miss qualifiers, scope and recognition errors. A fluent ISL reviewer still needs to check the vocabulary, word order and facial cues. Use fictional examples only. The grammar engine expects English text. Local Whisper translates Hindi and Hinglish before the grammar step.
 
@@ -72,9 +72,21 @@ The doctor sends interim captions immediately. Sign playback waits for a final r
 
 ### The avatar (`web/src/avatar.js`, `training/build_avatar_clips.py`)
 
-The avatar replays real recordings on the same skeleton renderer as the doctor's movement view. For every sign the builder picks the most typical take (the medoid: the take with the smallest total distance to the others), centres it on the shoulders, scales it to a fixed shoulder width and resamples it to 40 frames. Between signs the last frame blends into the next first frame over 160 ms. Raised eyebrows for a yes/no question are drawn by lifting the eyebrow points slightly.
+Before joining, choose a phrase and click **Preview signs**. During a call, finalized packets drive the same player. The doctor can type a phrase under **Speak to the patient** or use speech input. Always check the full caption.
 
-- No motion is invented. If a clip is missing, the whole sentence plays as text.
+| Example | Demo sequence |
+|---|---|
+| Hello | HELLO |
+| Do you have a headache? | HEAD → PAIN |
+| Do you have a fever? | YOU → FEVER |
+| Do you have chest pain? | Text only without a CHEST recording and a PAIN recording |
+
+The patient browser loads Three.js 0.169.0 locally from `web/src/avatar/three.module.min.js` (MIT, see `THREE-LICENSE.txt`). The rig uses elbow inverse kinematics, wrist rotations, articulated fingers and a brow lift on yes/no questions. HEAD, PAIN and FEVER are hand-authored studies based on reference videos. HELLO and YOU are illustrative gestures. Fluent ISL review is pending. No videos or derived landmark sequences ship with this demo.
+
+Playback chooses one source for the entire message. A complete local library match uses recorded 2D skeleton playback. Otherwise the player uses the 3D demo only if WebGL 2 is available and it covers every label. Remaining phrases show text. The player never animates a partial negation. Caption-only corrections cancel queued movements and clear replay.
+
+Run `python -m training.build_avatar_clips` for optional recorded playback. The builder picks the most typical take for each sign, centres it on the shoulders, scales it to a fixed shoulder width and resamples it to 40 frames. Consecutive recordings blend over 160 ms.
+
 - `web/src/avatar/clips.json` is git-ignored. It is derived from volunteers' landmark recordings and can reveal movement style. Share it only with their consent.
 - Playback speed (Slow, Normal, Fast) and **Replay signs** are patient controls.
 - A skeleton is less readable than a human signer. Whether this is understood by fluent ISL users has not been tested.
@@ -104,7 +116,7 @@ The estimate assumes the two network legs take equal time. A one-way asymmetry o
 | **Sign → doctor text** | Hands drop | Doctor screen paints = recognition + transport | **< 1.5 s** |
 | Sign → doctor voice | Hands drop | Speech synthesis starts | < 1.5 s |
 | **Doctor speech → patient caption** | Local Whisper estimates the last voiced frame. Browser speech starts at transcript receipt. | Patient screen is about to paint | **< 1.2 s** |
-| **Doctor speech → sign playback starts** | Same as captions for the final phrase | First avatar frame is about to paint | **< 1.2 s** |
+| **Doctor speech → sign playback starts** | Same as captions for the final phrase | First motion frame submitted for immediate playback, excluding previews, replay and text | **< 1.2 s** |
 
 The verdict needs at least five samples and uses the 95th percentile, so one lucky sample cannot pass. The table shows both directions on both screens. Each laptop measures what it receives and reports the value to the other over the `ping` channel.
 
@@ -131,7 +143,7 @@ The verdict needs at least five samples and uses the 95th percentile, so one luc
 
 **What if the doctor says something with no sign?** An unknown word triggers a caption-only message. The doctor can rephrase it.
 
-**Is the avatar real ISL?** It replays recordings of real signers. Its readability to the Deaf community has not been evaluated, and we do not claim it.
+**Has a fluent signer checked the avatar?** No. The 3D gestures and draft grammar need review. Use fictional examples only.
 
 **Does captioning work offline?** Local Whisper can work after package and model downloads. Online browser recognition may require internet.
 
@@ -142,7 +154,8 @@ The verdict needs at least five samples and uses the 95th percentile, so one luc
 ```powershell
 Set-Location "C:\Users\SIDDHARTH\OneDrive\Desktop\HackKumbh\_push_tmp\mauna-setu"
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
-npm.cmd run test:unit          # gloss rules, protocol checks, clock maths, statistics, CSV
+npm.cmd run test:unit          # motion, gloss rules, protocol checks, clock maths, statistics, CSV
+npm.cmd run test:avatar        # two pages with simulated transport and speech, with and without WebGL
 npm.cmd test                   # unit tests, then the two-browser call test (stop the demo first)
 ```
 

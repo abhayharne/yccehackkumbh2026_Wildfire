@@ -5,7 +5,7 @@ import {Clock, Meter, now, renderMeter} from './latency.js';
 import {setupCaptions} from './captions.js';
 import {createAvatar} from './avatar.js';
 import {setupVoice} from './voice.js';
-import {fromWire} from './gloss.js';
+import {fromWire, gloss} from './gloss.js';
 
 const $ = id => document.getElementById(id);
 const role = location.pathname === '/doctor' ? 'doctor' : 'patient';
@@ -71,9 +71,18 @@ $('doctorVoice').hidden = role !== 'doctor';
 const captions = role === 'patient' ? setupCaptions({onPainted(p, t) {
   if (once('cap' + p.at)) measure('d2p_caption', t - (p.at - clock.offset), p.typed ? 'typed' : 'speech');
 }}) : null;
-const avatar = role === 'patient' ? createAvatar({canvas: $('avatar'), chipBox: $('signChips'), note: $('avatarNote')}) : null;
+const avatar = role === 'patient' ? createAvatar({
+  canvas: $('avatar'), figure: $('figure'), chipBox: $('signChips'), note: $('avatarNote'),
+  badge: $('motionType'), label: $('motionLabel'),
+  onAvailability(available) { $('previewTools').hidden = Boolean(session) || !available; },
+  onIdle() { $('replay').disabled = !avatar.canReplay(); },
+}) : null;
 if (avatar) {
+  $('avatarBox').hidden = false;
   avatar.load();
+  $('previewMotion').onclick = () => {
+    if (!session) avatar.preview(gloss($('previewPhrase').value));
+  };
   avatar.stop();
   $('replay').onclick = () => avatar.replay();
   $('avatarSpeed').onchange = e => avatar.setRate(Number(e.target.value));
@@ -221,6 +230,7 @@ function leave(reason = '') {
   pauseLabel();
   session?.close();
   session = null;
+  if (avatar) $('previewTools').hidden = !avatar.has3D();
   stream?.getTracks().forEach(track => track.stop());
   stream = $('local').srcObject = null;
   $('join').disabled = !valid;
@@ -290,6 +300,10 @@ $('join').onclick = async () => {
     $('mic').lastElementChild.textContent = 'Mute';
     $('cam').lastElementChild.textContent = 'Stop video';
     status('Connecting');
+    if (avatar) {
+      $('previewTools').hidden = true;
+      avatar.stop();
+    }
     session = call({room, role, stream, status, remote, message:text=>bubble(text), structured:onPacket, ping:onPing, channels:showChannels, fail:leave});
   } catch (err) {
     if (ticket === attempt) leave(err.name === 'NotAllowedError' ?

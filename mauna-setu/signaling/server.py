@@ -29,7 +29,8 @@ PAGES = {"/": "index.html", "/patient": "index.html", "/doctor": "index.html",
          "/src/app.js": "src/app.js", "/src/webrtc.js": "src/webrtc.js",
          "/src/style.css": "src/style.css"}
 for item in ('review.js','holistic.js','tracking.js','skeleton.js','layout.json','gloss.js','clinical-terms.js','protocol.js',
-             'latency.js','captions.js','avatar.js','voice.js','phrases.mjs','capture.mjs','speech-client.mjs','chips.js','avatar/clips.json'):
+             'latency.js','captions.js','avatar.js','voice.js','phrases.mjs','capture.mjs','speech-client.mjs','chips.js',
+             'avatar/clips.json','avatar/motions.js','avatar/rig.js','avatar/three.module.min.js'):
     PAGES['/src/' + item] = 'src/' + item
 for item in ('vision_bundle.mjs','holistic_landmarker.task','wasm/vision_wasm_internal.js',
              'wasm/vision_wasm_internal.wasm','wasm/vision_wasm_nosimd_internal.js',
@@ -49,7 +50,7 @@ def page(connection, request):
     file = WEB / PAGES[path]
     if not file.is_file():
         if path.endswith("/clips.json"):
-            # Not an error: the avatar falls back to a text-only gloss sequence until clips are built.
+            # Not an error: the optional recorded library has not been built.
             return Response(204, "No Content", Headers({"Content-Length": "0", "Cache-Control": "no-store",
                                                         "Connection": "close"}), b"")
         return connection.respond(HTTPStatus.NOT_FOUND, "Run python setup_tracking.py")

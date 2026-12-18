@@ -18,19 +18,37 @@
   <p id="error" role="alert"></p>
   <div class="grid">
     <section class="call" aria-label="Call">
-      <div class="stage">
-        <div class="placeholder">
-          <svg class="person" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="16" r="8"/><path d="M9 40v-3a15 9 0 0 1 30 0v3"/></svg>
-          <h2 id="headline"></h2><p id="hint"></p>
+      <div class="visuals">
+        <div class="stage">
+          <div class="placeholder">
+            <svg class="person" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="16" r="8"/><path d="M9 40v-3a15 9 0 0 1 30 0v3"/></svg>
+            <h2 id="headline"></h2><p id="hint"></p>
+          </div>
+          <video id="remote" autoplay playsinline aria-label="Other participant"></video>
+          <span id="status" role="status"></span>
+          <span id="other"></span>
+          <div class="pip">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M9 5h6a2 2 0 0 1 2 2v3l5-3v10l-5-3M4 5a2 2 0 0 0-2 2v10q0 2 2 2h11q2 0 2-2"/></svg>
+            <video id="local" autoplay playsinline muted aria-label="Camera preview"></video><span>You</span>
+          </div>
+          <button hidden id="resume">Play incoming call</button>
         </div>
-        <video id="remote" autoplay playsinline aria-label="Other participant"></video>
-        <span id="status" role="status"></span>
-        <span id="other"></span>
-        <div class="pip">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M9 5h6a2 2 0 0 1 2 2v3l5-3v10l-5-3M4 5a2 2 0 0 0-2 2v10q0 2 2 2h11q2 0 2-2"/></svg>
-          <video id="local" autoplay playsinline muted aria-label="Camera preview"></video><span>You</span>
+        <div id="avatarBox" class="avatarBox" hidden>
+          <div class="avatarFrame">
+            <canvas id="figure" width="640" height="640" aria-hidden="true" hidden></canvas>
+            <canvas id="avatar" width="480" height="480" aria-label="Signing avatar"></canvas>
+          </div>
+          <span id="motionType">Sign preview</span>
+          <span id="motionLabel" role="status"></span>
         </div>
-        <button hidden id="resume">Play incoming call</button>
+      </div>
+      <div id="previewTools" hidden>
+        <select id="previewPhrase" aria-label="Sample phrase">
+          <option>Do you have a headache?</option>
+          <option>Do you have a fever?</option>
+          <option>Hello</option>
+        </select>
+        <button id="previewMotion">Preview signs</button>
       </div>
       <div id="captionDock" class="dock" data-empty="true" data-theme="yellow" hidden>
         <p id="liveCaption" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -64,13 +82,12 @@
     </section>
   </div>
   <section id="patientReturn" class="ret" aria-label="What the doctor said" hidden>
-    <div class="avatarBox"><canvas id="avatar" width="480" height="480" aria-label="Signing avatar"></canvas></div>
     <div class="retBody">
       <h2>Doctor's words in signs</h2>
       <p id="avatarNote" class="muted"></p>
       <div id="signChips" class="chips" aria-label="Signs in order"></div>
       <div class="retTools">
-        <button id="replay">Replay signs</button>
+        <button id="replay" disabled>Replay signs</button>
         <label>Speed <select id="avatarSpeed">
           <option value="0.75">Slow</option><option value="1">Normal</option><option value="1.25" selected>Fast</option>
         </select></label>

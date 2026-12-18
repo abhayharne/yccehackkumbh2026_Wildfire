@@ -15,14 +15,22 @@ One laptop demo
 2. After warm-up, open both links in Chrome or Edge on the GPU laptop.
    http://127.0.0.1:5173/doctor?room=demo
    http://127.0.0.1:5173/patient?room=demo
+   Before joining, choose a sample on the patient page and click Preview signs.
+   The local 3D demo has five unverified movements. No extra setup is needed.
+   If the preview is missing, check that WebGL 2 is available in the browser.
 3. Join both views. Allow the camera and microphone. Use headphones to
    avoid feedback. The doctor can select local Hindi/Hinglish translation
    or English transcription and click Start captions under Speak to the patient.
 4. Draft text can change. After a pause the patient gets the English caption.
    The sign panel shows draft glosses for supported phrases. Long splits,
    interrupted phrases and detected medication instructions use captions only.
-   Real motion requires recorded clips. This launcher starts signaling and
-   speech only. It does not start the patient's landmark recognition process.
+   Try typing "Do you have a headache?" under Speak to the patient and
+   click Show to patient. Expect HEAD then PAIN. "Do you have a fever?"
+   plays YOU then FEVER. "Hello" waves. Read the full caption every time.
+   The 3D demo uses hand-authored gestures. A fluent ISL signer still needs
+   to check them. Other phrases use text unless a full set of local recordings
+   is available for skeleton playback. This launcher starts signaling and speech.
+   It does not start the patient's landmark recognition process.
 5. Stop captions releases the speech processor but leaves the call running.
    Mute stops captions immediately. After unmuting, click Start captions again.
    Leave releases the call microphone. Ctrl+C stops both servers.
