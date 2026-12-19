@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign avatar · MAUNA Setu</title>
+<link rel="stylesheet" href="/src/style.css">
+<link rel="icon" href="data:,">
+<script type="module" src="/src/avatar/page.js"></script>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#087b69" stroke="none"/><path d="M9 28V13l11 11 11-11v15M9 21q11-16 22 0" stroke="white" stroke-width="2.6"/></svg>MAUNA <span>Setu</span></div>
+  <div class="tag">Sign avatar</div>
+</div></header>
+<main class="wrap">
+  <div class="top"><h1>Text to ISL avatar</h1></div>
+  <form id="sayForm" class="sayForm">
+    <input id="say" maxlength="300" autocomplete="off" aria-label="Sentence to sign" value="Hello, do you have a headache?">
+    <button>Sign it</button>
+  </form>
+  <div id="examples" class="examples"></div>
+  <section class="signer" id="signer" aria-label="Sign avatar"></section>
+</main>
+</body></html>

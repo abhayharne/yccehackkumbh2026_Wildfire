@@ -10,6 +10,8 @@ BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/'
 MODEL = 'holistic_landmarker.task'
 MODEL_URL = ('https://storage.googleapis.com/mediapipe-models/holistic_landmarker/'
              'holistic_landmarker/float16/latest/' + MODEL)
+THREE = 'three.module.min.js'
+THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/' + THREE
 FILES = ['vision_bundle.mjs'] + [
     f'wasm/vision_wasm{variant}_internal.{ext}' for variant in ('', '_nosimd') for ext in ('js','wasm')
 ]
@@ -28,7 +30,7 @@ def valid(path):
 
 
 def setup():
-    for name in [MODEL]+FILES:
+    for name in [MODEL,THREE]+FILES:
         target = VENDOR / name
         if valid(target):
             continue
@@ -36,7 +38,7 @@ def setup():
         print('Fetching', name, flush=True)
         tmp = target.with_name('pending-' + target.name)
         try:
-            urllib.request.urlretrieve(MODEL_URL if name == MODEL else BASE+name, tmp)
+            urllib.request.urlretrieve({MODEL:MODEL_URL,THREE:THREE_URL}.get(name,BASE+name), tmp)
             if not valid(tmp):
                 raise ValueError('Incomplete download of ' + name)
             tmp.replace(target)

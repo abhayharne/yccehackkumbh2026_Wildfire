@@ -17,3 +17,6 @@ models/
 *.pdparams
 .venv-ml/
 data/external/
+
+# Built by python -m training.build_sign_library
+web/avatar/signs/

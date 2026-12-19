@@ -15,6 +15,11 @@ from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Response
 from websockets.datastructures import Headers
 
+try:
+    from signaling import speech
+except ImportError:  # Run as python signaling/server.py
+    import speech
+
 class IgnoreEmptyConnections(logging.Filter):
     def filter(self, record):
         # Chrome may abandon an unused preconnected TCP socket.
@@ -28,12 +33,17 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 PAGES = {"/": "index.html", "/patient": "index.html", "/doctor": "index.html",
          "/src/app.js": "src/app.js", "/src/webrtc.js": "src/webrtc.js",
          "/src/style.css": "src/style.css"}
-for item in ('review.js','holistic.js','tracking.js','skeleton.js','layout.json'):
+for item in ('review.js','holistic.js','tracking.js','skeleton.js','layout.json','speech.js'):
     PAGES['/src/' + item] = 'src/' + item
 for item in ('vision_bundle.mjs','holistic_landmarker.task','wasm/vision_wasm_internal.js',
              'wasm/vision_wasm_internal.wasm','wasm/vision_wasm_nosimd_internal.js',
-             'wasm/vision_wasm_nosimd_internal.wasm'):
+             'wasm/vision_wasm_nosimd_internal.wasm','three.module.min.js'):
     PAGES['/vendor/' + item] = 'vendor/' + item
+PAGES['/avatar'] = 'avatar.html'
+for item in ('avatar.js','gloss.js','panel.js','page.js'):
+    PAGES['/src/avatar/' + item] = 'src/avatar/' + item
+# Sign library built by training/build_sign_library.py: one JSON file per gloss.
+SIGN = re.compile(r'/avatar/signs/([A-Z0-9-]{1,48}|index)\.json')
 TYPES = {".json":"application/json", ".mjs":"text/javascript", ".task":"application/octet-stream",
          ".wasm":"application/wasm", ".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
 rooms = {}
@@ -43,18 +53,22 @@ def page(connection, request, words=False, phrases=False):
     path = urlsplit(request.path).path
     if words and request.path == '/words':
         return None
-    if path == "/signal":
+    if path in ("/signal", "/transcribe"):
         return None
-    if path not in PAGES:
+    sign = SIGN.fullmatch(path)
+    if not sign and path not in PAGES:
         return connection.respond(HTTPStatus.NOT_FOUND, "Unknown page")
-    file = WEB / PAGES[path]
+    file = WEB / ('avatar/signs/' + sign[1] + '.json' if sign else PAGES[path])
     if not file.is_file():
-        return connection.respond(HTTPStatus.NOT_FOUND, "Run python setup_tracking.py")
+        return connection.respond(HTTPStatus.NOT_FOUND,
+                                  "Run python -m training.build_sign_library" if sign else "Run python setup_tracking.py")
     body = file.read_bytes()
     if (words or phrases) and file.suffix=='.html':
         attrs = (b' data-words="true"' if words else b'') + (b' data-phrases="true"' if phrases else b'')
         body = body.replace(b'<body>', b'<body'+attrs+b'>', 1)
-    headers = Headers({"Content-Type": TYPES[file.suffix] + "; charset=utf-8",
+    # Binary types must not carry a charset, or Chrome refuses streaming WebAssembly compilation.
+    text = file.suffix in (".html", ".js", ".mjs", ".css", ".json")
+    headers = Headers({"Content-Type": TYPES[file.suffix] + ("; charset=utf-8" if text else ""),
                        "Content-Length": str(len(body)), "Cache-Control": "no-store",
                        "Connection": "close", "Referrer-Policy": "no-referrer",
                        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; connect-src 'self' ws://localhost:* ws://127.0.0.1:*; media-src 'self' blob:; frame-ancestors 'none'"})
@@ -143,6 +157,12 @@ async def main(args, word_handler=None, bound_socket=None):
     async def handle(ws):
         if word_handler and ws.request.path == '/words':
             return await word_handler(ws)
+        if ws.request.path == '/transcribe':
+            # Speech stays on this laptop, even when signaling is bridged to another one.
+            # Only this laptop's own browser pages (which send an Origin) may use it.
+            if ws.request.headers.get('Origin') is None:
+                return await ws.close(1008, 'Browser pages only')
+            return await speech.handle(ws)
         if args.connect:
             await bridge(ws, f"ws://{args.connect}/signal")
         else:

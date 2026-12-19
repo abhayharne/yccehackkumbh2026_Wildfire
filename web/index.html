@@ -26,6 +26,7 @@
         <video id="remote" autoplay playsinline aria-label="Other participant"></video>
         <span id="status" role="status"></span>
         <span id="other"></span>
+        <div id="caption" class="caption" role="status" aria-live="polite" hidden><small id="captionWho"></small><span id="captionText"></span></div>
         <div class="pip">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M9 5h6a2 2 0 0 1 2 2v3l5-3v10l-5-3M4 5a2 2 0 0 0-2 2v10q0 2 2 2h11q2 0 2-2"/></svg>
           <video id="local" autoplay playsinline muted aria-label="Camera preview"></video><span>You</span>
@@ -56,9 +57,11 @@
         <strong>No messages yet</strong><p id="chatHint"></p></div>
         <div id="log" role="log" aria-label="Messages"></div>
       </div>
-      <form id="composer"><input disabled id="text" maxlength="1000" autocomplete="off" aria-label="Message" placeholder="Type a message…"><button id="send" disabled aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l19 9-19 9 3-9zM6 12h15"/></svg></button></form>
+      <p id="speechInfo" role="status" hidden><span id="speechStatus"></span><span id="islLine"></span></p>
+      <form id="composer"><input disabled id="text" maxlength="1000" autocomplete="off" aria-label="Message" placeholder="Type a message…"><button type="button" id="speak" hidden aria-pressed="false" title="Speak your message" aria-label="Speak your message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button><button id="send" disabled aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l19 9-19 9 3-9zM6 12h15"/></svg></button></form>
     </section>
   </div>
+  <section class="signer" id="signer" aria-label="Sign avatar" hidden></section>
   <section class="motion" aria-label="Movement tracking">
     <canvas id="skeleton" width="640" height="360" aria-label="Live movement skeleton"></canvas>
     <div class="motionBody">

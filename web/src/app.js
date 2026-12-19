@@ -1,5 +1,6 @@
 import {setupTracking} from './tracking.js';
 import {call} from './webrtc.js';
+import {setupSpeech} from './speech.js';
 
 const $ = id => document.getElementById(id);
 const role = location.pathname === '/doctor' ? 'doctor' : 'patient';
@@ -26,6 +27,66 @@ const name = word => word[0].toUpperCase() + word.slice(1);
 const room = new URLSearchParams(location.search).get('room') ?? 'demo';
 const valid = /^[a-zA-Z0-9_-]{1,48}$/.test(room);
 let stream, session, attempt = 0;
+
+// 3D sign avatar: the patient sees doctor messages signed; the doctor sees a preview of what was signed.
+let signer = null, greeted = false;
+if (!wordMode) {
+  $('signer').hidden = false;
+  import('./avatar/panel.js').then(({mountSigner}) => mountSigner($('signer'), role === 'patient' ?
+    {intro: 'Messages from the doctor are signed here in Indian Sign Language. Words without a recorded sign appear as text.'} :
+    {title: 'Patient sees these signs', intro: 'Each message you send is signed for the patient. Grey words have no recorded sign yet.'}))
+    .then(a => { signer = a; }).catch(() => { $('signer').hidden = true; });
+}
+// Patient: the avatar is the main view, so it sits above the call.
+if (!wordMode && role === 'patient') document.querySelector('.grid').before($('signer'));
+
+// Doctor: speak -> English (local Whisper) -> ISL gloss preview -> send -> patient's avatar signs it.
+function islPreview() {
+  const text = $('text').value.trim();
+  const list = text && signer ? signer.gloss(text) : [];
+  $('islLine').textContent = list.length ? 'ISL order: ' + list.map(t => t.gloss || `(${t.word})`).join(' · ') : '';
+  $('speechInfo').hidden = !$('islLine').textContent && !$('speechStatus').textContent;
+}
+if (!wordMode && role === 'doctor') {
+  $('speak').hidden = false;
+  $('text').addEventListener('input', islPreview);
+  setupSpeech({
+    button: $('speak'),
+    stream: () => stream,
+    status: (text, busy = false) => {
+      $('speechStatus').textContent = text;
+      $('speechInfo').classList.toggle('busy', busy);
+      islPreview();
+    },
+    done: ({text}) => { $('text').value = text; $('text').focus(); islPreview(); },
+  });
+}
+
+// Subtitles over the other person's video: the doctor reads the English from the patient's confirmed
+// signs, the patient reads what the doctor said while the avatar signs it.
+let captionTimer = 0;
+function caption(who, text, note = '') {
+  clearTimeout(captionTimer);
+  $('captionWho').textContent = who + (note ? ' · ' + note : '');
+  $('captionText').textContent = text;
+  $('caption').hidden = false;
+  $('caption').classList.remove('fade');
+  const words = text.split(/\s+/).length;
+  captionTimer = setTimeout(() => {
+    $('caption').classList.add('fade');
+    captionTimer = setTimeout(() => { $('caption').hidden = true; }, 600);
+  }, Math.max(7000, 4000 + words * 450));
+}
+function hideCaption() {
+  clearTimeout(captionTimer);
+  $('caption').hidden = true;
+}
+
+function incoming(text) {
+  bubble(text);
+  caption(name(other), text, role === 'patient' ? 'signed by the avatar' : '');
+  if (role === 'patient') signer?.say(text);
+}
 
 document.title = name(role) + ' · MAUNA Setu';
 $('title').textContent = name(role) + ' view';
@@ -60,6 +121,9 @@ function showChannels(links) {
   tracker.setPeer(links.msg);
 
   const online = links.msg?.readyState === 'open';
+  // The patient's avatar greets once when the doctor is connected.
+  if (online && role === 'patient' && signer && !greeted) { greeted = true; signer.say('Hello'); }
+  if (!online) greeted = false;
   $('text').disabled = $('send').disabled = !online;
   $('chatHint').textContent = online ? 'Send a message to the ' + other + '.' : 'Chat opens when both people join.';
 }
@@ -76,6 +140,7 @@ $('resume').onclick = async () => { await $('remote').play(); $('resume').hidden
 
 function showApproved(packet,mine=false) {
   bubble(packet.text,mine,packet.wordTest?'Confirmed word · Test':packet.practice?'Practice example':'Patient confirmed');
+  if (!mine) caption('Patient signed', packet.text, packet.practice ? 'practice example' : packet.wordTest ? 'word test' : 'confirmed by patient');
   if (!mine) {
     const areas={HEAD:[32,6],EYE:[32,13],EAR:[42,13],THROAT:[32,24],CHEST:[32,37],
       STOMACH:[32,51],BACK:[32,44],LEG:[40,82],HAND:[6,56],TOOTH:[32,18]};
@@ -105,11 +170,13 @@ $('composer').onsubmit = e => {
   const text = $('text').value.trim();
   if (text && session?.send(text)) {
     bubble(text, true);
+    if (role === 'doctor') { signer?.say(text); $('speechStatus').textContent = ''; islPreview(); }
     $('text').value = '';
   }
 };
 
 function clearChat() {
+  hideCaption();
   $('painLocation').hidden=true;
   $('painText').textContent='';
   $('log').replaceChildren();
@@ -193,7 +260,7 @@ $('join').onclick = async () => {
     $('mic').lastElementChild.textContent = 'Mute';
     $('cam').lastElementChild.textContent = 'Stop video';
     status('Connecting');
-    session = call({room, role, stream, status, remote, message:bubble, approved:showApproved, channels:showChannels, fail:leave});
+    session = call({room, role, stream, status, remote, message:incoming, approved:showApproved, channels:showChannels, fail:leave});
   } catch (err) {
     if (ticket === attempt) leave(err.name === 'NotAllowedError' ?
       'Camera or microphone access denied. Allow both in site settings and retry.' :
