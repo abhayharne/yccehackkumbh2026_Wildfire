@@ -1,0 +1,4 @@
+videos/
+*.npy
+holdout-*.onnx
+__pycache__/

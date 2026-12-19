@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAUNA Setu | Live captions</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f3;color:#153834;font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:5vh auto;padding:24px}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #c7d8d2;padding-bottom:15px}
+.brand{font-size:1.18rem;letter-spacing:-.04em;color:#075d4f}
+h1{font-size:clamp(2rem,6vw,2.75rem);line-height:1.1;letter-spacing:-.05em;margin:28px 0 10px}
+p{margin:0 0 22px}
+small,p,label{color:#46635d}
+label{display:block;font-weight:600;font-size:.9rem}
+.controls{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0 18px}
+select,button{font:inherit;padding:13px 16px;border-radius:10px;cursor:pointer}
+select{background:white;border:1px solid #91afaa;color:inherit;flex:2 1 260px;min-width:0}
+button{background:#00685c;color:white;border:0;font-weight:650;flex:1 1 175px}
+button:disabled,select:disabled{opacity:.65;cursor:default}
+button.live{background:#a22e23}
+section{background:#113633;color:#fff;border-radius:16px;padding:24px 26px;margin:8px 0 22px}
+section small{color:#b7d8cf}
+#state{display:flex;align-items:center;gap:8px}
+#state:before{content:"";width:9px;height:9px;border-radius:50%;background:#a5bdb9}
+#state[data-live=true]:before{background:#5be7ac;box-shadow:0 0 0 4px #225749}
+#kind{font-size:.78rem;font-weight:700;color:#9fead2;letter-spacing:.08em}
+#caption{font-size:clamp(1.5rem,4vw,2rem);line-height:1.3;min-height:2.6em;margin:18px 0;color:inherit;overflow-wrap:anywhere}
+#caption.draft{color:#ffe396}
+h2{font-size:1.05rem;margin:0}
+#clear{background:none;color:#00685c;flex:none;font-size:.9rem;padding:6px}
+ol{list-style:none;padding:0;margin:6px 0 22px}
+li{background:white;padding:12px 16px;margin-bottom:6px;border-radius:8px;overflow-wrap:anywhere}
+#warning{color:#932d1a;font-weight:600}
+#warning:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+  <header><strong class="brand">MAUNA Setu</strong><small>On this laptop only</small></header>
+  <h1>Live English captions</h1>
+  <p>Start once and speak naturally. Drafts may change as you speak. Pause briefly to finish a phrase.</p>
+  <label for="mode">Spoken language</label>
+  <div class="controls">
+    <select id="mode"><option value="hi">Hindi or Hinglish → English</option><option value="en">English → English</option></select>
+    <button id="record" aria-pressed="false">Start listening</button>
+  </div>
+  <p id="warning" role="alert"></p>
+  <section>
+    <div class="row"><small id="state" role="status">Microphone off</small><span id="kind">ENGLISH</span></div>
+    <p id="caption" aria-live="polite" aria-atomic="true">Your words will appear here.</p>
+    <small id="timing"></small>
+  </section>
+  <div class="row"><h2>Recent phrases</h2><button id="clear">Clear captions</button></div>
+  <ol id="history"></ol>
+  <small>Audio stays on this laptop. The last 12 phrases stay in this tab until cleared or reloaded. Use fictional examples. Check numbers and negatives before relying on a caption.</small>
+</main>
+<script type="module" src="/live.mjs"></script>
+</body>
+</html>

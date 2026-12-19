@@ -1,0 +1,141 @@
+[
+  {
+    "id": "P01",
+    "glosses": [
+      "HEAD",
+      "PAIN",
+      "TWO",
+      "DAY"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P02",
+    "glosses": [
+      "STOMACH",
+      "PAIN",
+      "YESTERDAY"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P03",
+    "glosses": [
+      "FEVER",
+      "COUGH",
+      "THREE",
+      "DAY"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P04",
+    "glosses": [
+      "MEDICINE",
+      "ALLERGY",
+      "NO"
+    ],
+    "cue": "Head shake"
+  },
+  {
+    "id": "P05",
+    "glosses": [
+      "CHEST",
+      "PAIN",
+      "BREATHE-DIFFICULT"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P06",
+    "glosses": [
+      "I",
+      "DIZZY",
+      "MORNING"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P07",
+    "glosses": [
+      "YOU",
+      "MEDICINE",
+      "GIVE"
+    ],
+    "cue": "Raised eyebrows for question"
+  },
+  {
+    "id": "P08",
+    "glosses": [
+      "BACK",
+      "PAIN",
+      "WEEK"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P09",
+    "glosses": [
+      "THROAT",
+      "PAIN",
+      "COLD"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P10",
+    "glosses": [
+      "I",
+      "PREGNANT",
+      "THREE",
+      "MONTH"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P11",
+    "glosses": [
+      "VOMIT",
+      "NIGHT",
+      "TWO"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P12",
+    "glosses": [
+      "I",
+      "DIABETES",
+      "MEDICINE",
+      "TAKE"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P13",
+    "glosses": [
+      "EYE",
+      "ITCH",
+      "TODAY"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P14",
+    "glosses": [
+      "LEG",
+      "BLEEDING",
+      "HELP"
+    ],
+    "cue": ""
+  },
+  {
+    "id": "P15",
+    "glosses": [
+      "TOOTH",
+      "PAIN",
+      "NIGHT"
+    ],
+    "cue": ""
+  }
+]

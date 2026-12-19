@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAUNA Setu</title>
+<link rel="stylesheet" href="/src/style.css">
+<link rel="icon" href="data:,">
+<script type="module" src="/src/app.js"></script>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#087b69" stroke="none"/><path d="M9 28V13l11 11 11-11v15M9 21q11-16 22 0" stroke="white" stroke-width="2.6"/></svg>MAUNA <span>Setu</span></div>
+  <div class="tag">Test call</div>
+</div></header>
+<main class="wrap">
+  <div class="top"><h1 id="title"></h1><div class="room">Room <strong id="room"></strong></div><a id="counterpart" target="_blank" rel="noopener"></a></div>
+  <p id="error" role="alert"></p>
+  <div class="grid">
+    <section class="call" aria-label="Call">
+      <div class="visuals">
+        <div class="stage">
+          <div class="placeholder">
+            <svg class="person" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="16" r="8"/><path d="M9 40v-3a15 9 0 0 1 30 0v3"/></svg>
+            <h2 id="headline"></h2><p id="hint"></p>
+          </div>
+          <video id="remote" autoplay playsinline aria-label="Other participant"></video>
+          <span id="status" role="status"></span>
+          <span id="other"></span>
+          <div class="pip">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M9 5h6a2 2 0 0 1 2 2v3l5-3v10l-5-3M4 5a2 2 0 0 0-2 2v10q0 2 2 2h11q2 0 2-2"/></svg>
+            <video id="local" autoplay playsinline muted aria-label="Camera preview"></video><span>You</span>
+          </div>
+          <button hidden id="resume">Play incoming call</button>
+        </div>
+        <div id="avatarBox" class="avatarBox" hidden>
+          <div class="avatarFrame">
+            <canvas id="figure" width="640" height="640" aria-hidden="true" hidden></canvas>
+            <canvas id="avatar" width="480" height="480" aria-label="Signing avatar"></canvas>
+          </div>
+          <span id="motionType">Sign preview</span>
+          <span id="motionLabel" role="status"></span>
+        </div>
+      </div>
+      <div id="previewTools" hidden>
+        <select id="previewPhrase" aria-label="Sample phrase">
+          <option>Do you have a headache?</option>
+          <option>Do you have a fever?</option>
+          <option>Hello</option>
+        </select>
+        <button id="previewMotion">Preview signs</button>
+      </div>
+      <div id="captionDock" class="dock" data-empty="true" data-theme="yellow" hidden>
+        <p id="liveCaption" role="status" aria-live="polite" aria-atomic="true"></p>
+        <p class="dockHint">The doctor's words appear here as they speak.</p>
+      </div>
+      <div class="bar">
+        <button id="join"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></svg>Join call</button>
+        <div id="controls" hidden>
+          <button id="mic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg><span>Mute</span></button>
+          <button id="cam"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></svg><span>Stop video</span></button>
+          <button id="leave">Leave</button>
+        </div>
+      </div>
+    </section>
+    <section class="chat" aria-label="Call chat">
+      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11q0 2-2 2H9l-6 4zM8 9h8m-8 4h5"/></svg>Call chat</h2>
+      <div id="painLocation" role="status" hidden>
+        <svg viewBox="0 0 64 104" aria-hidden="true">
+          <circle cx="32" cy="13" r="10"/>
+          <path d="M27 22v4L13 30 5 56l6 2 10-19v20l-4 41h9l6-34 6 34h9l-4-41V39l10 19 6-2-8-26-14-4v-4Z"/>
+          <circle id="painDot" r="5" fill="#bd302a" stroke="#fff"/>
+        </svg>
+        <span id="painText"></span>
+      </div>
+      <div class="thread">
+        <div id="empty"><svg viewBox="0 0 80 64" aria-hidden="true"><path d="M35 28h30q8 0 8 8v22l-11-6H35q-6 0-6-6V34q0-6 6-6z" fill="#d1eae4" stroke="none"/><path d="M9 15q0-8 8-8h31q8 0 8 8v16q0 8-8 8H21L9 46z" fill="#ecfaf6"/><path d="M21 19h23M21 27h15"/></svg>
+        <strong>No messages yet</strong><p id="chatHint"></p></div>
+        <div id="log" role="log" aria-label="Messages"></div>
+      </div>
+      <form id="composer"><input disabled id="text" maxlength="1000" autocomplete="off" aria-label="Message" placeholder="Type a message…"><button id="send" disabled aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l19 9-19 9 3-9zM6 12h15"/></svg></button></form>
+    </section>
+  </div>
+  <section id="patientReturn" class="ret" aria-label="What the doctor said" hidden>
+    <div class="retBody">
+      <h2>Doctor's words in signs</h2>
+      <p id="avatarNote" class="muted"></p>
+      <div id="signChips" class="chips" aria-label="Signs in order"></div>
+      <div class="retTools">
+        <button id="replay" disabled>Replay signs</button>
+        <label>Speed <select id="avatarSpeed">
+          <option value="0.75">Slow</option><option value="1">Normal</option><option value="1.25" selected>Fast</option>
+        </select></label>
+      </div>
+      <div class="retTools" role="group" aria-label="Caption settings">
+        <span>Caption size</span>
+        <button id="capSmaller" aria-label="Smaller captions">A−</button>
+        <button id="capLarger" aria-label="Larger captions">A+</button>
+        <label>Colours <select id="capTheme"><option value="yellow">Yellow on black</option><option value="white">White on black</option></select></label>
+        <label class="check"><input type="checkbox" id="flashAlert" checked> Flash the screen when the doctor starts speaking</label>
+      </div>
+      <h3>Recent captions</h3>
+      <ol id="captionLog" aria-label="Recent captions"></ol>
+    </div>
+  </section>
+  <section id="doctorVoice" class="ret" aria-label="Speak to the patient" hidden>
+    <div class="retBody">
+      <h2>Speak to the patient</h2>
+      <p id="voiceHelp" class="muted"></p>
+      <div class="retTools">
+        <label for="speechMode">Speech input</label>
+        <select id="speechMode">
+          <option value="hi">Local Whisper · Hindi / Hinglish</option>
+          <option value="en">Local Whisper · English</option>
+          <option value="browser">Online browser speech · English</option>
+        </select>
+        <button id="talk" disabled aria-pressed="false">Start captions</button>
+        <label class="check"><input type="checkbox" id="readAloud" checked> Read the patient's confirmed sentences aloud</label>
+      </div>
+      <strong id="voiceState" role="status"></strong>
+      <form id="typedForm">
+        <input id="typed" disabled maxlength="300" autocomplete="off" aria-label="Type a message for the patient" placeholder="Or type what the patient should see…">
+        <button id="typedSend" disabled>Show to patient</button>
+      </form>
+      <p id="heard" class="heard"></p>
+      <div id="doctorChips" class="chips" aria-label="Signs the patient will see"></div>
+      <p id="noSign" class="warn" role="status"></p>
+    </div>
+  </section>
+  <section class="motion" aria-label="Movement tracking">
+    <canvas id="skeleton" width="640" height="360" aria-label="Live movement skeleton"></canvas>
+    <div class="motionBody">
+      <h2 id="trackTitle"></h2>
+      <p id="trackDescription"></p>
+      <strong id="trackNote" role="status"></strong>
+      <div id="trackingTools" hidden>
+        <button id="tracking" disabled>Start tracking</button>
+        <button id="pauseVideo" disabled>Skeleton only</button>
+      </div>
+      <small id="localState"></small>
+      <div id="singleSign" hidden>
+        <strong>OpenHands &middot; One sign at a time</strong>
+        <p>Keep both shoulders visible. Press Start sign, sign once, then press Finish sign. Try HELLO or THANK YOU. PAIN and FEVER are outside this vocabulary.</p>
+        <button id="signToggle" type="button">Start sign</button>
+        <span id="signState" role="status"></span>
+        <details><summary>See all 263 supported signs</summary><p id="signList"></p></details>
+      </div>
+      <small id="cueState"></small>
+      <div id="reviewSettings" hidden>
+        <label><input type="checkbox" id="autoHello"> Automatically send clear greetings only</label>
+      </div>
+      <div id="practice" hidden>
+        <strong>Practice mode · Sample inputs</strong>
+        <p>No camera recognition. Shared examples are marked as practice.</p>
+        <select id="sampleKey" aria-label="Sample signs">
+          <option value="headache">Headache for two days</option>
+          <option value="allergy">Medicine allergy + head shake</option>
+          <option value="location">Pain + stomach touch</option>
+          <option value="question">Medicine question</option>
+          <option value="uncertain">Uncertain sign · Try three choices</option>
+          <option value="clarify">Two times or two nights?</option>
+          <option value="hello">Greeting</option>
+        </select>
+        <button id="sample" disabled>Review example</button>
+      </div>
+      <div id="draft" hidden>
+        <strong id="reviewTitle"></strong>
+        <p id="gloss"></p><p id="signals"></p>
+        <p id="sentence" aria-live="polite"></p>
+        <div id="choices"></div>
+        <p id="gate" role="status"></p>
+        <div class="decide">
+          <button id="approve" disabled>Confirm and send</button>
+          <button id="arm" hidden>Use gesture</button>
+          <button id="discard">Discard and retry</button>
+        </div>
+      </div>
+      <p id="reviewStatus" role="status"></p>
+    </div>
+  </section>
+  <section class="lat" id="latency" aria-label="Latency">
+    <div class="latHead"><h2>Latency</h2><small id="clockInfo"></small><button id="latCsv">Download CSV</button></div>
+    <table>
+      <thead><tr><th>Measure</th><th>Target</th><th>Samples</th><th>Median</th><th>95th percentile</th><th>Status</th></tr></thead>
+      <tbody id="latRows"></tbody>
+    </table>
+    <p class="muted">Both screens show both directions. Practice examples are never counted. Sign → doctor leaves out the time the patient spends reviewing, which is listed separately.</p>
+  </section>
+  <footer><div class="channels">Data channels <span id="msg">Chat</span><span id="kp">Keypoints</span><span id="ping">Ping</span></div><div>Demo only · Use fictional details</div></footer>
+</main>
+</body></html>
