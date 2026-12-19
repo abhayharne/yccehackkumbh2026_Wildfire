@@ -1,111 +1,192 @@
-# MAUNA Setu | HackKumbh MED-04
+# MAUNA Setu — A Two-Way Bridge Between Deaf Patients and Doctors
 
-## Steps 6 and 7 | Movement cues and sentence review
+**HackKumbh · Problem MED-04 · Indian Sign Language (ISL) ⇄ Spoken Language in clinical consultations**
 
-Run python run.py --practice from this folder for a labelled local demonstration with sample inputs. See [ROUND_4.md](ROUND_4.md) for the patient and doctor links, judge questions, safety rules and test commands. Run python -m recognizer.practice for a camera-free text preview. Real ISL inference still needs a trained checkpoint.
+MAUNA Setu ("Silent Bridge") is a browser-based video-consultation prototype. A deaf patient signs, a doctor speaks, and each side receives the other in a form they can use, in real time and with a human confirmation step before anything reaches the doctor.
 
-## Steps 4 and 5 | Sign recognition
+---
 
-See [ROUND_3.md](ROUND_3.md) for the training commands, motion segmentation and judge preparation. The implementation includes a CNN, a bidirectional GRU and attention. The local receiver displays unconfirmed glosses on the patient side when a trained ONNX model is present. Real ISL training and evaluation require recorded examples. Tests use temporary synthetic patterns.
+## Table of contents
+1. [What it does](#what-it-does)
+2. [Architecture](#architecture)
+3. [Feature list](#feature-list)
+4. [ML / DL pipeline](#ml--dl-pipeline)
+5. [Safety design](#safety-design)
+6. [Repository layout](#repository-layout)
+7. [Quick start](#quick-start)
+8. [Training and evaluation](#training-and-evaluation)
+9. [Testing](#testing)
+10. [Current status and honest limits](#current-status-and-honest-limits)
+11. [Roadmap (not yet built)](#roadmap-not-yet-built)
+12. [Documentation index](#documentation-index)
 
-## Steps 2 and 3 | Capture and data collection
+---
 
-See [ROUND_2.md](ROUND_2.md) for tracking, recording, dataset import, tests and judge questions. Run `python run.py` inside this folder to launch the current build. The first run needs internet for the model. Use `python setup_recording.py` for the separate capture environment.
+## What it does
 
-The instructions below document the original call-only milestone.
+| Direction | Flow |
+| --- | --- |
+| **Doctor → Patient** | Doctor speaks or types → local Whisper speech-to-text → large high-contrast captions + screen flash + ordered sign list + 3D avatar / skeleton playback |
+| **Patient → Doctor** | Webcam → MediaPipe landmarks → motion segmentation → sign classifier → ISL grammar to English sentence → **patient confirms** → doctor reads it and hears it spoken, with the signs and confidence behind it |
 
-## Round 1 · Steps 0 and 1
+Both sides join a peer-to-peer WebRTC call (video, audio, chat) with a live latency table.
 
-Two people can join as patient and doctor, preview their cameras, speak, see each other and type messages. Use fictional details on a trusted private network. This prototype has no identity verification, room password, or TLS for LAN signaling. It has no sign recognition, clinical translation or latency measurement yet.
+## Architecture
 
-### Run on this laptop
+```
+ Patient laptop                                         Doctor laptop
+ ┌──────────────────────────┐   WebRTC (A/V + data)   ┌─────────────────────────┐
+ │ Camera → MediaPipe       │◄───────────────────────►│ Mic → Whisper (local)   │
+ │ Segmenter → CNN+BiGRU    │                         │ Captions / typed input  │
+ │ Grammar → Review/Confirm │        Signaling        │ Confirmed sentence view │
+ │ Caption bar + 3D avatar  │◄──── (WebSocket) ──────►│ Latency table + CSV     │
+ └──────────────────────────┘      signaling/server   └─────────────────────────┘
+```
 
-Open PowerShell inside the mauna-setu folder. Run only the following command. Keep the terminal open.
+- `signaling/server.py` — room-based WebSocket signaling, LAN mode, serves the web client.
+- `recognizer/server.py` — patient-side recognition service.
+- `MAUNA-GPU/` — Windows launcher with a local GPU Whisper speech service (Hindi/Hinglish and English).
+
+## Feature list
+
+**Call**
+- Patient and doctor roles, room links, device preview, mute, stop video, leave, text chat.
+- Runs on one laptop or two laptops over a trusted LAN or hotspot.
+
+**Doctor → Patient accessibility**
+- Caption bar with yellow-on-black or white-on-black, adjustable size, remembered between visits; long captions keep their first words.
+- Rate-limited screen-edge flash and short vibration when the doctor starts a new utterance (never strobes).
+- Recent-captions history.
+- Local Whisper captions (Hindi/Hinglish translation or English), with a typed fallback.
+- Echo guard: the doctor's microphone is ignored while a patient sentence is read aloud.
+- Phrase to sign-gloss mapping, played on a hand-authored 3D avatar (Three.js, WebGL 2) or recorded skeleton clips.
+
+**Patient → Doctor recognition**
+- MediaPipe holistic landmarker (hands, pose, face) shared between browser and training.
+- Motion segmentation that splits continuous signing into individual signs.
+- Sign classifier (CNN + bidirectional GRU + attention) exported to ONNX.
+- Non-manual cue detection (eyebrow raise for questions) with per-signer neutral calibration.
+- ISL gloss-order to English template grammar.
+- Top-3 alternatives the patient can pick if the first guess is wrong.
+- Local rewrite guard that only allows reviewed sentence rewrites and rejects any added symptom, number or medicine.
+
+**Tooling**
+- Data pipeline: clinical-sign recording tool, INCLUDE dataset import, keypoint extraction, landmark normalisation, stitched-phrase generator, avatar-clip builder.
+- Training, ONNX export, and a full evaluation report generator (`EVAL_REPORT.md`).
+- Pre-flight checker for stage readiness, random drill-phrase generator, stage runbook.
+- Live latency table with pass/fail against 1.5 s (sign→doctor) and 1.2 s (doctor→patient) targets and CSV export.
+
+## ML / DL pipeline
+
+| Stage | Module | Technique |
+| --- | --- | --- |
+| Landmark tracking | `training/landmarks.py`, `setup_tracking.py` | MediaPipe hands + pose + face |
+| Normalisation | `recognizer/normalize.py` | Shoulder-centred, scale-normalised, wrist-relative fingers, velocity features |
+| Segmentation | `recognizer/segmenter.py` | Motion-energy based sign boundary detection |
+| Classification | `recognizer/model.py`, `training/train.py` | 1D CNN → bidirectional GRU → attention → softmax (PaddlePaddle), with augmentation |
+| Pretrained option | `recognizer/openhands.py`, `setup_openhands.py` | Patient-local pretrained INCLUDE ST-GCN (ONNX) single-sign mode, run with `python run.py --openhands` |
+| Non-manual cues | `recognizer/nonmanual.py` | Eyebrow-raise detection against calibrated neutral face |
+| Grammar | `recognizer/grammar.py` | ISL gloss order to English sentence templates |
+| Rewrite guard | `recognizer/llm_polish.py` | Local, allowlist-only sentence rewrites; no external provider, no new claims |
+| Safety | `recognizer/safety.py` | Confidence gating, review-before-send |
+| Deployment | `training/export_onnx.py` | ONNX Runtime inference |
+| Evaluation | `training/evaluate.py` | Wilson 95% intervals, gloss error rate, normalisation ablation across seeds, held-out signer |
+
+## Safety design
+
+- **Nothing reaches the doctor without patient confirmation.** Stale approvals are rejected.
+- Low-confidence recognitions are never auto-offered as a sentence; the patient gets the Top-3 choices.
+- Ambiguous gloss sets produce choices, not a guessed sentence.
+- Rewrites outside the reviewed allowlist, or that add a symptom, number or medicine, are discarded.
+- Medication instructions from the doctor fall back to full captions, not signs.
+- The evaluation report verifies the test signer was never used for fitting and refuses synthetic models.
+- Privacy: speech runs locally; use fictional data only. The prototype has no authentication or TLS for LAN signaling.
+
+## Repository layout
+
+```
+mauna-setu/
+├─ signaling/        WebSocket signaling + static server
+├─ web/              Patient/doctor client (WebRTC, captions, avatar, latency)
+├─ recognizer/       Segmenter, model, grammar, safety, non-manual, LLM guard
+├─ training/         Data prep, training, ONNX export, evaluation, drill, stitching
+├─ data/             Phrase list, clinical sign list, INCLUDE splits and downloader
+├─ eval/             Evaluation outputs and latency CSVs
+├─ tests/            Python + Node + browser tests
+├─ MAUNA-GPU/        Windows GPU launcher and local Whisper service
+├─ preflight.py      Stage-readiness checker
+├─ run.py            Main launcher
+└─ *.md              Round guides, runbook, evaluation report
+```
+
+## Quick start
+
+Requirements: Python 3.10+ (3.12 x64 for the GPU launcher), Chrome or Edge.
 
 ```powershell
+python -m pip install -r requirements.txt
 python signaling/server.py
 ```
 
-1. Open [Patient](http://127.0.0.1:5173/patient?room=demo) and [Doctor](http://127.0.0.1:5173/doctor?room=demo) in Chrome. Each link goes to this computer.
-2. Wear headphones or mute the microphones to avoid a feedback loop. Press **Join call** in both tabs and allow camera and microphone access. Some cameras only allow one application at a time.
-3. Check both previews and both incoming videos. Look for **Connected** and three green indicators. Send a message each way. Try **Mute**, **Stop video**, and **Leave**. Rejoin. Leaving clears the chat.
-4. Stop the server with Ctrl+C.
+Open the [patient](http://127.0.0.1:5173/patient?room=demo) and [doctor](http://127.0.0.1:5173/doctor?room=demo) pages, press **Join call** in both, use headphones.
 
-### Run on two physical laptops
-
-Use the same private Wi-Fi or hotspot with device-to-device traffic allowed. Put this folder on both computers. Each needs Chrome, Python 3.10+ and the websockets package. On a fresh computer with internet access, run `python -m pip install -r requirements.txt` in the project folder. No Node installation is required to run a call.
-
-**Laptop A** hosts the room. Run the following command.
-
+**Two laptops** on a trusted network:
 ```powershell
-python signaling/server.py --lan
+python signaling/server.py --lan                       # laptop A
+python signaling/server.py --connect <A-IP>:5173       # laptop B
 ```
 
-Open the patient link printed in the terminal. If the firewall asks, allow access only on a trusted private network. Find the host's Wi-Fi IPv4 address with `ipconfig`. Virtual network adapters may also appear in the list.
-
-**Laptop B** connects to the host. Use the command printed on laptop A with its Wi-Fi address. For example, if A is 192.168.1.12, B runs the following command.
-
+**Local Whisper captions (Windows + NVIDIA GPU):**
 ```powershell
-python signaling/server.py --connect 192.168.1.12:5173
+Set-Location .\MAUNA-GPU
+.\Start.cmd --call
 ```
 
-Open the **doctor** link printed on B. Both links use 127.0.0.1 because both browsers are served locally. The Python process on B forwards the signaling messages to A. Both people must use the same room and different roles. For another room, replace demo in both URLs with the same short identifier. Use no identifying information.
+**Pre-flight before a demo:** `python preflight.py --role patient` / `--role doctor`.
 
-**Physical demo checklist**
+## Training and evaluation
 
-- Each person sees themselves and a distinct moving remote image.
-- Say a different number into each microphone and ask the other person to repeat it back.
-- Send a typed message both ways. Check mute, camera toggle, leave and rejoin.
-- Repeat on the actual venue network. The automated tests use synthetic streams on one computer.
+```powershell
+python -m pip install -r requirements-ml.txt
+python -m training.train --include include50 --epochs 20   # writes models/signs.onnx
+python -m training.evaluate --all --seeds 0 1 2            # writes EVAL_REPORT.md
+python -m training.drill --n 10                            # unseen rehearsal phrases
+```
 
-**Troubleshooting**
+Data collection: see `ISL-recording-checklist.md` and `INCLUDE_DOWNLOAD.md`.
 
-| Symptom | Check |
-| --- | --- |
-| Waiting | Same room spelling, opposite roles and B using --connect. Two independent default servers cannot match rooms. |
-| Camera blocked | Use the printed local link, check Chrome site permissions and close any other camera app. |
-| No sound | Check mute and output device. Click Play incoming call if Chrome asks. |
-| Host unreachable | Recheck A's address, port, private firewall rule and Wi-Fi client isolation. |
-| Connecting, then failed | The peers need a direct network path. Try a private hotspot. No external STUN or TURN service is configured. |
-| Seat taken | Leave the older tab or choose a fresh room together. |
+## Testing
 
-### How to explain it to judges
+```powershell
+python -m pytest tests
+npm install
+npm test                      # two-browser call test
+node --test tests
+```
 
-**Opening line.** “We built the communication layer for a two-way Indian Sign Language consultation. The patient and doctor can already see, hear and message each other. We have separate channels ready for motion data and timing.”
+Tests cover capture, recognition, review/safety rules, ONNX loading, avatar clips, preflight, evaluation, and an end-to-end two-browser call.
 
-**What happens after Join?** The browser asks for permission through getUserMedia and returns a MediaStream with an audio track and a video track. We render it locally with muted audio to prevent self-playback. The two browsers register their roles and room on the Python WebSocket server. Each adds its tracks to an RTCPeerConnection.
+## Current status and honest limits
 
-**What is signaling?** It is the exchange of connection details. When both roles arrive, the patient browser creates an offer. The doctor reads it and returns an answer. Both exchange ICE candidates. The signaling server relays these setup messages. Media and chat travel over the established WebRTC connection.
+- The call, captions, sign display, review/confirm flow, latency measurement, training, evaluation and tooling are implemented and tested.
+- **No trained ISL model or recorded ISL dataset is committed.** `EVAL_REPORT.md` therefore reports no accuracy or latency numbers. Recognition accuracy has not been established.
+- Pipeline tests use synthetic motion patterns, which prove the code works, not that ISL is recognised.
+- The 3D avatar's gestures are hand-authored approximations and need review by a fluent ISL signer.
+- Automated latency tests ran on loopback, not a real network.
+- Not a medical device. Do not use for real clinical decisions.
 
-**Why always let the patient create the offer?** If both browsers offer simultaneously their negotiations can collide. A fixed initiator also avoids duplicate data channels. The doctor can still join first.
+## Roadmap (not yet built)
 
-**What are SDP and ICE?** Session Description Protocol describes proposed media formats, tracks and connection information. Interactive Connectivity Establishment tests candidate network paths. An ICE candidate is a possible address and transport the peer can try. We serialize incoming operations so a candidate is processed after its corresponding remote description.
+These are planned ideas, not features of the current build:
 
-**Why three data channels?** A delayed wrist position is quickly replaced by a newer frame. The kp channel allows out-of-order delivery with zero retransmissions. A missed word can change meaning, so msg uses reliable, ordered delivery. The reliable ping channel is reserved for timing probes. Only msg currently carries application messages. The channels share one peer connection and can all fail together.
+- CTC / transformer-based continuous sign recognition trained on stitched and real continuous phrases (Plan B in `ROUND_6.md`).
+- Sign-language translation with a pretrained vision-language model, replacing template grammar.
+- Self-supervised pretraining on unlabelled signing video; multi-signer and domain adaptation.
+- Learned neural avatar / pose-to-video synthesis instead of hand-authored gestures.
+- Federated, on-device fine-tuning per signer.
+- Uncertainty calibration (temperature scaling, conformal prediction) for the confidence gate.
+- Regional sign variants and more clinical vocabulary; clinician and Deaf-community review studies.
 
-**Why use both WebSocket and WebRTC?** WebSocket carries small setup messages through Python. WebRTC handles media and data between the browsers, with no media relay in this build. We keep signaling open for room membership and peer departure. A signaling disconnect ends this prototype's call.
+## Documentation index
 
-**What does the server store?** It holds room membership in memory. The application does not save recordings or message history to disk. A room name does not authenticate anyone. LAN signaling uses plain WebSocket, so do not use real patient information.
-
-**Why does localhost matter?** Chrome permits microphone and camera use in a trusted local browser context. An ordinary HTTP page served from another laptop's private IP can lose that permission. Serving each page locally avoids changing browser security flags.
-
-**Can this work without internet?** The call needs a working local route, and dependencies must already be installed. The call loads no CDN scripts. Across different networks STUN can help discover reachable addresses, and TURN can relay traffic if a direct connection fails. Neither is configured here.
-
-**Does turning off video prove that signing still works?** No. This round disables the camera track. Later work will need a separate local capture path for keypoints before pausing outgoing video. The current demo proves that chat can remain available independently of video.
-
-**What performance can we claim?** We tested audio receipt, video decoding and channel behavior with simulated devices. There are no measured latency percentiles or recognition accuracy results yet.
-
-### Code map
-
-| File | What to explain |
-| --- | --- |
-| signaling/server.py | Serves an allowlist of web files, pairs roles in rooms, forwards negotiation messages and provides the second laptop relay. |
-| web/index.html and web/src/style.css | Camera panels, controls, chat, and connection indicators. |
-| web/src/app.js | Camera permissions, local preview, buttons, text rendering and device cleanup. |
-| web/src/webrtc.js | Offer, answer, ICE, tracks, and the three data channels. |
-| tests/call.cjs | Runs Chrome with synthetic video and audio, verifies incoming WebRTC statistics and checks chat and room behavior. |
-| requirements-ml.txt | Separate planned ML dependencies. Install later in an isolated environment with internet access. |
-
-### Repeat the automated checks
-
-Install Node 18+ and Chrome and install the Python call dependency above. In a fresh copy install the test dependency with `npm.cmd install`. Then run `npm.cmd test`. The test starts its own temporary servers on ports 15173 and 15174. Run on a private network. The test closes the browsers and servers on exit. It supplies each tab with a moving test pattern and audio tone. Set the environment variable CHROME_DEVICES to 1 to exercise Chrome’s simulated device driver instead. In this environment that driver sometimes disconnected during a test.
+[ROUND_2](mauna-setu/ROUND_2.md) capture and data · [ROUND_3](mauna-setu/ROUND_3.md) recognition · [ROUND_4](mauna-setu/ROUND_4.md) cues and review · [ROUND_5](mauna-setu/ROUND_5.md) screens and latency · [ROUND_6](mauna-setu/ROUND_6.md) evaluation and stage readiness · [STAGE_RUNBOOK](mauna-setu/STAGE_RUNBOOK.md) · [EVAL_REPORT](mauna-setu/EVAL_REPORT.md) · [GPU launcher](MAUNA-GPU/README.txt)

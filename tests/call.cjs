@@ -159,6 +159,15 @@ async function exercise() {
     assert.equal(await doctor.locator('#gloss').textContent(),'');
     assert.equal(await doctor.locator('#log').filter({hasText:'FIXTURE_ONLY'}).count(),0);
     console.log('PASS: unconfirmed test draft appears only on the patient screen');
+    await patient.evaluate(()=>{
+      for (const packet of [{type:'live',id:'L1',final:false,text:'Hello…',words:[{gloss:'HELLO'}]},
+                            {type:'live',id:'L1',final:true,text:'Hello, doctor.',words:[{gloss:'HELLO'},{gloss:'DOCTOR'}]}])
+        window.landmarkReceiver.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(packet)}));
+    });
+    await doctor.locator('.bubble:not(.pending)').filter({hasText:'Hello, doctor.'}).waitFor();
+    assert.equal(await doctor.locator('.bubble').filter({hasText:'Hello'}).count(),2);
+    assert.match(await doctor.innerText('#captionText'),/Hello, doctor\./);
+    console.log('PASS: live signs reach the doctor without confirmation, one bubble per sentence');
     await patient.click('#pauseVideo');
     await patient.waitForFunction(()=>document.querySelector('#pauseVideo').getAttribute('aria-pressed')==='true');
     assert.ok(await patient.evaluate(()=>window.peer.getSenders().every(s=>s.track?.kind!=='video') &&
