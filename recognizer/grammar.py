@@ -14,7 +14,31 @@ SPECIAL = {
     'LEG BLEEDING HELP':'My leg is bleeding. I need help.',
     'TOOTH PAIN NIGHT':'I have a toothache at night.',
     'I PREGNANT':'I am pregnant.', 'I DIZZY':'I feel dizzy.',
+    'DOCTOR':'I need a doctor.', 'MEDICINE':'I need medicine.',
+    'MEDICINE GIVE':'Please give me medicine.', 'GIVE MEDICINE':'Please give me medicine.',
+    'YOU MEDICINE GIVE':'Please give me medicine.',
+    'DOCTOR HELP':'Doctor, please help me.', 'HELP DOCTOR':'Doctor, please help me.',
+    'HELLO DOCTOR':'Hello, doctor.', 'THANK-YOU DOCTOR':'Thank you, doctor.',
 }
+STATE = {'WEAK':'weak','DIZZY':'dizzy'}
+PART = {'MORNING':' in the morning','NIGHT':' at night'}
+
+
+def symptoms(words):
+    """Noun phrases for a run of symptoms, or None when any sign does not fit."""
+    if len(words)==1 and words[0] in BODY:
+        return ['a problem with my '+words[0].lower()]
+    items, i = [], 0
+    while i<len(words):
+        if words[i] in BODY and words[i+1:i+2]==['PAIN']:
+            items.append({'HEAD':'a headache','TOOTH':'a toothache'}.get(words[i],words[i].lower()+' pain'))
+            i += 2
+        elif words[i] in NOUN:
+            items.append(NOUN[words[i]])
+            i += 1
+        else:
+            return None
+    return items or None
 UNITS = {'DAY':'day','WEEK':'week','MONTH':'month'}
 NUMBERS = {'TWO':'two','THREE':'three'}
 
@@ -69,27 +93,36 @@ def build(tokens,cues=(),location=None):
             return 'I am not pregnant.'
         if words==['DIZZY']:
             return 'I do not feel dizzy.'
-    duration = when = ''
+    if 'NEG' not in cues and ' '.join(words) in SPECIAL:
+        return SPECIAL[' '.join(words)]
+    duration = when = part = ''
     if words and words[-1] in UNITS:
         unit = UNITS[words.pop()]
         number = NUMBERS[words.pop()] if words and words[-1] in NUMBERS else 'one'
         duration = number+' '+unit+('s' if number!='one' else '')
     elif words and words[-1] in ('TODAY','YESTERDAY'):
         when = words.pop().lower()
-    if len(words)==2 and words[0] in BODY and words[1]=='PAIN':
-        noun = {'HEAD':'a headache','TOOTH':'a toothache'}.get(words[0],words[0].lower()+' pain')
-    elif len(words)==1 and words[0] in NOUN:
-        noun = NOUN[words[0]]
-    elif words==['FEVER','COUGH']:
-        noun = 'a fever and a cough'
-    else:
+    elif len(words)>1 and words[-1] in PART:
+        part = PART[words.pop()]
+    if len(words)==1 and words[0] in STATE:
+        state = STATE[words[0]]
+        if 'NEG' in cues:
+            return None if when or duration or part else 'I do not feel '+state+'.'
+        if duration:
+            return 'I have felt '+state+' for '+duration+'.'
+        if when=='yesterday':
+            return 'I felt '+state+' yesterday.'
+        return 'I feel '+state+(' today' if when else '')+part+'.'
+    items = symptoms(words)
+    if not items:
         return None
+    noun = ' and '.join(items)
     if 'NEG' in cues:
-        if when or duration or len(words)>1 and words[-1]!='PAIN':
+        if when or duration or part or len(items)>1:
             return None
         return 'I do not have '+noun+'.'
     if duration:
         return 'I have had '+noun+' for '+duration+'.'
     if when=='yesterday':
         return 'I had '+noun+' yesterday.'
-    return 'I have '+noun+(' today' if when else '')+'.'
+    return 'I have '+noun+(' today' if when else '')+part+'.'

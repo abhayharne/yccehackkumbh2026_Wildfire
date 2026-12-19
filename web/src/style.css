@@ -180,3 +180,7 @@ body[data-words] .signer{display:none}
 .caption small{font-size:13px;font-weight:600;color:#8fe3cf;letter-spacing:.2px}
 .caption.fade{opacity:0}
 @media(max-width:550px){.caption{right:18px;bottom:150px;font-size:16px}}
+.caption.big{font-size:clamp(26px,3.6vw,44px);max-width:900px;padding:14px 22px}
+.caption.big small{font-size:15px}
+#autoSendRow{display:flex;gap:8px;align-items:center;margin:0 14px 8px;font-size:14px;color:#506869}
+.bubble.pending{opacity:.65;font-style:italic}

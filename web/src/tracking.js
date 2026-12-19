@@ -29,7 +29,20 @@ export function setupTracking(role,share) {
     $('trail').textContent=packet?.active ? (packet.trail.join(' → ') || 'Reading motion…') : '';
   }
   function captureCommand(type) {
-    if (phraseMode && local?.readyState===WebSocket.OPEN) local.send(JSON.stringify({type}));
+    if (local?.readyState===WebSocket.OPEN) local.send(JSON.stringify({type}));
+  }
+  // Live mode: every recognised sign goes straight to the doctor. Nothing waits for a confirmation.
+  function live(packet) {
+    const sent=share({type:'approved',live:true,final:packet.final,id:packet.id,text:packet.text,location:packet.location});
+    if (packet.final) {
+      preview();
+      $('localState').textContent='Ready for your next sign.';
+      $('reviewStatus').textContent=(sent?'Sent to the doctor: ':'Doctor not connected. Recognised: ')+packet.text;
+    } else {
+      $('phraseCapture').hidden=false;
+      $('trail').textContent=packet.words.map(w=>w.gloss).filter(g=>g!=='UNKNOWN').join(' → ');
+      $('localState').textContent='Signing… Pause or lower your hands to finish the sentence.';
+    }
   }
   $('finishPhrase').onclick=()=>captureCommand('finish');
   $('clearPhrase').onclick=()=>captureCommand('clear');
@@ -72,7 +85,14 @@ export function setupTracking(role,share) {
         const packet=JSON.parse(e.data);
         if (packet.type==='wordStatus') {
           $('localState').textContent=packet.message;
-          if (phraseMode) preview(packet);
+          if (phraseMode || packet.live) preview(packet);
+          if (packet.live) {
+            $('reviewSettings').hidden=true;
+            $('trackTitle').textContent='Sign to the doctor';
+            $('trackDescription').textContent='Sign naturally. Each sign goes to the doctor as soon as you pause or lower your hands. There is no confirmation step.';
+          }
+        } else if (packet.type==='live') {
+          live(packet);
         } else if (packet.type==='draft' && packet.phraseTest) {
           preview();
           $('localState').textContent='Phrase complete. Tracking resumes after sending or discarding.';

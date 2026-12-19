@@ -117,11 +117,43 @@ def extract(video, factory):
         detector.close()
 
 
+ALIASES = {'STOMOCH': 'STOMACH', 'THANKS': 'THANK-YOU', 'BREATHING': 'BREATHE-DIFFICULT'}
+VIDEO = ('.mp4', '.mov', '.avi', '.mkv', '.m4v', '.webm')
+
+
+def sign_of(stem):
+    """'Head (2)' -> HEAD, 'pain1' -> PAIN, 'thank you' -> THANK-YOU. None when it is not a known sign."""
+    import re
+    plain = re.sub(r'[^A-Z]+', '', re.sub(r'\(.*?\)', '', stem.upper()))
+    plain = ALIASES.get(plain, plain)
+    return next((x for x in SIGNS if x.replace('-', '') == plain.replace('-', '')), None)
+
+
+def folder_entries(folder):
+    """folder/<person>/<Sign name>.mp4. Person folders are used in name order as S01, S02, S03."""
+    people = sorted(d for d in Path(folder).iterdir() if d.is_dir())
+    if not 1 <= len(people) <= 3:
+        raise SystemExit('Put the videos in 1 to 3 person folders, for example Person1, Person2, Person3')
+    entries = []
+    for signer, person in zip(('S01', 'S02', 'S03'), people):
+        for video in sorted(person.iterdir()):
+            if video.suffix.lower() not in VIDEO:
+                continue
+            label = sign_of(video.stem)
+            if label:
+                entries.append(dict(signer=signer, label=label, video=str(video)))
+            else:
+                print('SKIPPED', video.name, '- file name is not one of the clinical signs')
+    return entries
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    cli.add_argument('--map', type=Path, required=True)
+    source = cli.add_mutually_exclusive_group(required=True)
+    source.add_argument('--map', type=Path)
+    source.add_argument('--folder', type=Path, help='Person folders of videos named after the sign')
     args = cli.parse_args()
-    entries = json.loads(args.map.read_text(encoding='utf-8-sig'))
+    entries = folder_entries(args.folder) if args.folder else json.loads(args.map.read_text(encoding='utf-8-sig'))
     log = json.loads(LOG.read_text(encoding='utf-8')) if LOG.exists() else {}
     saved, review = 0, []
     for item in entries:

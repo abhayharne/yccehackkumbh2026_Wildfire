@@ -57,6 +57,7 @@
         <strong>No messages yet</strong><p id="chatHint"></p></div>
         <div id="log" role="log" aria-label="Messages"></div>
       </div>
+      <label id="autoSendRow" hidden><input type="checkbox" id="autoSend" checked> Send my speech to the patient's avatar automatically</label>
       <p id="speechInfo" role="status" hidden><span id="speechStatus"></span><span id="islLine"></span></p>
       <form id="composer"><input disabled id="text" maxlength="1000" autocomplete="off" aria-label="Message" placeholder="Type a message…"><button type="button" id="speak" hidden aria-pressed="false" title="Speak your message" aria-label="Speak your message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button><button id="send" disabled aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l19 9-19 9 3-9zM6 12h15"/></svg></button></form>
     </section>
@@ -75,10 +76,10 @@
       <small id="localState"></small>
       <div id="phraseCapture" hidden>
         <div>
-          <small>Private preview · Signs may change</small>
+          <small>Live preview · Signs may change</small>
           <strong id="trail" aria-live="polite"></strong>
         </div>
-        <button id="finishPhrase">Finish phrase</button>
+        <button id="finishPhrase">Finish now</button>
         <button id="clearPhrase">Clear</button>
       </div>
       <small id="cueState"></small>

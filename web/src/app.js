@@ -49,6 +49,7 @@ function islPreview() {
 }
 if (!wordMode && role === 'doctor') {
   $('speak').hidden = false;
+  $('autoSendRow').hidden = false;
   $('text').addEventListener('input', islPreview);
   setupSpeech({
     button: $('speak'),
@@ -58,7 +59,13 @@ if (!wordMode && role === 'doctor') {
       $('speechInfo').classList.toggle('busy', busy);
       islPreview();
     },
-    done: ({text}) => { $('text').value = text; $('text').focus(); islPreview(); },
+    done: ({text}) => {
+      $('text').value = text;
+      islPreview();
+      // Speech -> English -> ISL order -> avatar, without another click when the call is connected.
+      if ($('autoSend').checked && !$('send').disabled) $('composer').requestSubmit();
+      else $('text').focus();
+    },
   });
 }
 
@@ -71,6 +78,8 @@ function caption(who, text, note = '') {
   $('captionText').textContent = text;
   $('caption').hidden = false;
   $('caption').classList.remove('fade');
+  $('caption').classList.toggle('big', role === 'doctor');
+  if (role === 'doctor') return;   // The doctor's caption stays until the patient's next sentence
   const words = text.split(/\s+/).length;
   captionTimer = setTimeout(() => {
     $('caption').classList.add('fade');
@@ -138,9 +147,26 @@ function remote(media) {
 }
 $('resume').onclick = async () => { await $('remote').play(); $('resume').hidden = true; };
 
+// Live signing: one bubble per sentence, updated sign by sign and settled when the sentence ends.
+let liveBubble=null, liveId=null;
+function showLive(packet,mine) {
+  if (!mine) caption('Patient signing', packet.text, packet.final?'live':'still signing');
+  if (liveId!==packet.id || !liveBubble?.isConnected) liveBubble=bubble(packet.text,mine,mine?'You signed':'Patient signed · Live');
+  else liveBubble.lastChild.textContent=packet.text;
+  liveId=packet.id;
+  liveBubble.classList.toggle('pending',!packet.final);
+  liveBubble.scrollIntoView({block:'nearest'});
+  if (packet.final) liveBubble=liveId=null;
+  return packet.final;
+}
+
 function showApproved(packet,mine=false) {
+  if (packet.live) {
+    if (!showLive(packet,mine)) return;
+  } else {
   bubble(packet.text,mine,packet.wordTest?'Confirmed word · Test':packet.practice?'Practice example':'Patient confirmed');
   if (!mine) caption('Patient signed', packet.text, packet.practice ? 'practice example' : packet.wordTest ? 'word test' : 'confirmed by patient');
+  }
   if (!mine) {
     const areas={HEAD:[32,6],EYE:[32,13],EAR:[42,13],THROAT:[32,24],CHEST:[32,37],
       STOMACH:[32,51],BACK:[32,44],LEG:[40,82],HAND:[6,56],TOOTH:[32,18]};
@@ -164,6 +190,7 @@ function bubble(text, mine = false, label='') {
   div.append(by, document.createTextNode(text));
   $('log').append(div);
   div.scrollIntoView({block:'nearest'});
+  return div;
 }
 $('composer').onsubmit = e => {
   e.preventDefault();
